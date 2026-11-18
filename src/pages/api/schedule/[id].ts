@@ -52,20 +52,27 @@ export const PATCH: APIRoute = async ({ params, request }) => {
     if (!isValidTime(String(start_time)) || !isValidTime(String(end_time))) {
       return new Response(JSON.stringify({ error: 'Invalid time format (expected HH:MM)' }), { status: 400 });
     }
+    if (start_time >= end_time) {
+      return new Response(JSON.stringify({ error: 'End time must be after start time' }), { status: 400 });
+    }
 
-    const { data, error } = await db
-      .from('schedule_entries')
-      .update({ start_time, end_time })
-      .eq('id', id)
-      .eq('shift_type', 'part_time')
-      .eq('claimed_by_account', auth.username)
-      .gte('date', gymToday())
-      .select()
-      .maybeSingle();
+    const { data, error } = await db.rpc('update_claimed_part_time_shift_hours', {
+      p_shift_id: id,
+      p_claimed_by_account: auth.username,
+      p_start_time: start_time,
+      p_end_time: end_time,
+      p_today: gymToday(),
+    });
 
+    if (error?.code === 'PGRST202') {
+      return new Response(JSON.stringify({
+        error: 'Part-time shift edits require migration-part-time-shift-hours.sql to be applied in Supabase.',
+        not_saved: true,
+      }), { status: 503 });
+    }
     if (error) return serverError(error.message);
-    if (!data) return forbidden('Only upcoming part-time shifts claimed from your account can be edited.');
-    return ok({ entry: data });
+    if (!data?.entry) return forbidden('Only upcoming part-time shifts claimed from your account can be edited.');
+    return ok(data);
   }
 
   const { date, start_time, end_time, notes } = body;

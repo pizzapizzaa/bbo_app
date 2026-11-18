@@ -3,9 +3,10 @@ import { makeBuilder } from './_utils';
 
 // ── Mock src/lib/db before importing the handlers ─────────────────────────────
 const mockFromFn = vi.hoisted(() => vi.fn());
+const mockRpcFn = vi.hoisted(() => vi.fn());
 
 vi.mock('../lib/db', () => ({
-  db: { from: mockFromFn },
+  db: { from: mockFromFn, rpc: mockRpcFn },
 }));
 
 import { signToken } from '../lib/auth';
@@ -48,6 +49,7 @@ function stubDb(result: { data: any; error: any }) {
 
 beforeEach(() => {
   mockFromFn.mockReset();
+  mockRpcFn.mockReset();
   stubDb({ data: [], error: null });
 });
 
@@ -138,8 +140,10 @@ describe('PATCH /api/schedule/:id for part-timer hours', () => {
   }
 
   it('updates only start and end times on a shift claimed by the signed-in account', async () => {
-    const builder = makeBuilder({ data: { ...claimedRow, start_time: '10:00', end_time: '15:00' }, error: null });
-    mockFromFn.mockImplementation(() => builder);
+    mockRpcFn.mockResolvedValue({
+      data: { entry: { ...claimedRow, start_time: '10:00', end_time: '15:00' }, opening_entries: [] },
+      error: null,
+    });
 
     const res = await schedulePatch({
       params: { id: SHIFT_ID },
@@ -150,11 +154,39 @@ describe('PATCH /api/schedule/:id for part-timer hours', () => {
     expect(await res.json()).toMatchObject({
       entry: { start_time: '10:00', end_time: '15:00' },
     });
-    expect(builder.update).toHaveBeenCalledWith({ start_time: '10:00', end_time: '15:00' });
-    expect(builder.eq).toHaveBeenCalledWith('id', SHIFT_ID);
-    expect(builder.eq).toHaveBeenCalledWith('shift_type', 'part_time');
-    expect(builder.eq).toHaveBeenCalledWith('claimed_by_account', 'parttime');
-    expect(builder.gte).toHaveBeenCalledWith('date', gymToday());
+    expect(mockRpcFn).toHaveBeenCalledWith('update_claimed_part_time_shift_hours', {
+      p_shift_id: SHIFT_ID,
+      p_claimed_by_account: 'parttime',
+      p_start_time: '10:00',
+      p_end_time: '15:00',
+      p_today: gymToday(),
+    });
+  });
+
+  it('returns a newly opened remainder when shortening a shift', async () => {
+    const opening = {
+      id: 'cccc0000-0000-0000-0000-000000000001',
+      date: claimedRow.date,
+      start_time: '19:00',
+      end_time: '22:00',
+      staff_name: '',
+      shift_type: 'part_time',
+    };
+    mockRpcFn.mockResolvedValue({
+      data: {
+        entry: { ...claimedRow, start_time: '16:00', end_time: '19:00' },
+        opening_entries: [opening],
+      },
+      error: null,
+    });
+
+    const res = await schedulePatch({
+      params: { id: SHIFT_ID },
+      request: editReq(partTimerToken(), { start_time: '16:00', end_time: '19:00' }),
+    } as any);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ opening_entries: [opening] });
   });
 
   it('does not allow part-timers to change the staff name, date, or notes', async () => {
@@ -170,7 +202,7 @@ describe('PATCH /api/schedule/:id for part-timer hours', () => {
   });
 
   it('refuses an unowned, non-part-time, or past shift when no row matches', async () => {
-    stubDb({ data: null, error: null });
+    mockRpcFn.mockResolvedValue({ data: null, error: null });
     const res = await schedulePatch({
       params: { id: SHIFT_ID },
       request: editReq(partTimerToken(), { start_time: '10:00', end_time: '15:00' }),
@@ -186,7 +218,17 @@ describe('PATCH /api/schedule/:id for part-timer hours', () => {
     } as any);
 
     expect(res.status).toBe(400);
-    expect(mockFromFn).not.toHaveBeenCalledWith('schedule_entries');
+    expect(mockRpcFn).not.toHaveBeenCalled();
+  });
+
+  it('rejects an end time that is not after the start time', async () => {
+    const res = await schedulePatch({
+      params: { id: SHIFT_ID },
+      request: editReq(partTimerToken(), { start_time: '15:00', end_time: '15:00' }),
+    } as any);
+
+    expect(res.status).toBe(400);
+    expect(mockRpcFn).not.toHaveBeenCalled();
   });
 });
 

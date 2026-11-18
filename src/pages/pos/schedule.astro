@@ -1832,9 +1832,14 @@ import MainLayout from '../../layouts/MainLayout.astro';
           saveBtn.textContent = saveLabel;
           if (data.error) { errEl.textContent = data.error; errEl.classList.remove('hidden'); return; }
           replaceEntry(data.entry);
+          (data.opening_entries || []).forEach(replaceEntry);
           closeEditModal();
           renderCalendar();
-          showToast(staffEditingHours ? 'Shift hours updated!' : 'Entry updated!');
+          showToast(staffEditingHours
+            ? (data.opening_entries && data.opening_entries.length
+              ? 'Shift hours updated — remaining hours are open to claim.'
+              : 'Shift hours updated!')
+            : 'Entry updated!');
         })
         .catch(function (err) {
           saveBtn.disabled = false;
