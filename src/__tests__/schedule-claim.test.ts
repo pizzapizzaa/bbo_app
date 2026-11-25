@@ -9,6 +9,19 @@ vi.mock('../lib/db', () => ({
   db: { from: mockFromFn, rpc: mockRpcFn },
 }));
 
+vi.mock('../lib/part-timers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/part-timers')>();
+  return {
+    ...actual,
+    fetchPartTimers: vi.fn().mockResolvedValue([
+      { id: '1', name: 'Xuan Tung', aliases: [], active: true },
+      { id: '2', name: 'Hong Hanh', aliases: [], active: false },
+      { id: '3', name: 'Minh Chau', aliases: [], active: true },
+      { id: '4', name: 'Kim An', aliases: [], active: true },
+    ]),
+  };
+});
+
 import { signToken } from '../lib/auth';
 import { gymToday } from '../lib/validate';
 import { POST, DELETE } from '../pages/api/schedule/[id]/claim';
@@ -79,6 +92,17 @@ describe('schedule writes are admin-only', () => {
     const body = { ...shift, staff_name: '', shift_type: 'part_time' };
     const res = await schedulePost({ request: writeReq(partTimerToken(), body) } as any);
     expect(res.status).toBe(403);
+  });
+
+  it('accepts Xuan Tung and rejects Hong Hanh as pre-assigned part-timers', async () => {
+    const body = { ...shift, staff_name: 'Xuan Tung', shift_type: 'part_time' };
+    const accepted = await schedulePost({ request: writeReq(adminToken(), body) } as any);
+    expect(accepted.status).toBe(200);
+
+    const rejected = await schedulePost({
+      request: writeReq(adminToken(), { ...body, staff_name: 'Hong Hanh' }),
+    } as any);
+    expect(rejected.status).toBe(400);
   });
 
   it('refuses a part-timer editing a shift', async () => {

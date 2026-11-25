@@ -6,7 +6,8 @@ import { authFromRequest, forbidden, ok, serverError, unauthorized, requireAdmin
 import { insertOwned } from '../../../lib/ownership';
 import { fetchAllPages } from '../../../lib/paginate';
 import { isValidDate, isValidTime, MAX_NAME, MAX_TEXT } from '../../../lib/validate';
-import { isKnownPartTimer, toShiftType } from '../../../lib/staff';
+import { toShiftType } from '../../../lib/staff';
+import { fetchPartTimers } from '../../../lib/part-timers';
 
 /** GET /api/schedule — return all schedule entries */
 export const GET: APIRoute = async ({ request }) => {
@@ -73,8 +74,14 @@ export const POST: APIRoute = async ({ request }) => {
   if ((notes ?? '').length > MAX_TEXT) {
     return new Response(JSON.stringify({ error: 'notes exceeds maximum length' }), { status: 400 });
   }
-  if (shift_type === 'part_time' && staff_name && !isKnownPartTimer(staff_name)) {
-    return new Response(JSON.stringify({ error: 'Not a known part-timer' }), { status: 400 });
+  if (shift_type === 'part_time' && staff_name) {
+    try {
+      const roster = await fetchPartTimers();
+      if (!roster.some(p => p.active && p.name === staff_name))
+        return new Response(JSON.stringify({ error: 'Not a known part-timer' }), { status: 400 });
+    } catch (error) {
+      return serverError(error instanceof Error ? error.message : 'Unable to load part-timer roster');
+    }
   }
 
   // A part-time slot created with a name already on it is one the admin filled

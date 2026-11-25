@@ -6,12 +6,15 @@ export const prerender = false;
 // Staff roster for the sign-off dropdown. Rendered server-side so no public
 // endpoint is needed and Astro escapes the names for us.
 import { STAFF_NAMES } from '../lib/staff';
+import { fetchPartTimers } from '../lib/part-timers';
 import WallDecor from '../components/leaderboard/WallDecor.astro';
 import ClimberDyno from '../components/leaderboard/ClimberDyno.astro';
 import SendModal from '../components/leaderboard/SendModal.astro';
 import '../styles/leaderboard.css';
 
 const LIGHTS = [14, 38, 62, 86];   // track light positions, % across the ceiling
+const partTimers = await fetchPartTimers();
+const staffNames = [...new Set([...STAFF_NAMES, ...partTimers.filter(p => p.active).map(p => p.name)])];
 ---
 
 <!DOCTYPE html>
@@ -103,7 +106,7 @@ const LIGHTS = [14, 38, 62, 86];   // track light positions, % across the ceilin
     </footer>
   </div>
 
-  <SendModal staffNames={STAFF_NAMES} />
+  <SendModal staffNames={staffNames} />
 
   <script>
     import { boardMode } from '../scripts/leaderboard/board';

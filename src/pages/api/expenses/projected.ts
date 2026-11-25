@@ -5,6 +5,7 @@ import { db } from '../../../lib/db';
 import { adminOnly, ok, serverError } from '../../../lib/auth';
 import { fetchAllPages } from '../../../lib/paginate';
 import { financePeriod, projectFixedCosts } from '../../../lib/fixed-costs';
+import { fetchPartTimerRates, fetchPartTimers } from '../../../lib/part-timers';
 
 /**
  * GET /api/expenses/projected?month=YYYY-MM
@@ -36,10 +37,15 @@ export const GET: APIRoute = async ({ request, url }) => {
   if (checkinRes.error) return serverError(checkinRes.error.message);
   if (expenseRes.error) return serverError(expenseRes.error.message);
 
-  return ok(projectFixedCosts({
-    period,
-    shifts:   shiftRes.data   ?? [],
-    checkins: checkinRes.data ?? [],
-    expenses: expenseRes.data ?? [],
-  }));
+  try {
+    const [roster, rates] = await Promise.all([fetchPartTimers(), fetchPartTimerRates()]);
+    return ok(projectFixedCosts({
+      period, roster, rates,
+      shifts:   shiftRes.data   ?? [],
+      checkins: checkinRes.data ?? [],
+      expenses: expenseRes.data ?? [],
+    }));
+  } catch (error) {
+    return serverError(error instanceof Error ? error.message : 'Unable to calculate projected costs');
+  }
 };

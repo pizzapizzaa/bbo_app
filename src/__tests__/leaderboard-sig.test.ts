@@ -153,7 +153,7 @@ describe('isKnownStaff', () => {
     STAFF_NAMES.forEach((n) => expect(isKnownStaff(n)).toBe(true)));
 
   it('ignores surrounding whitespace', () =>
-    expect(isKnownStaff('  Danny  ')).toBe(true));
+    expect(isKnownStaff('  Huyen  ')).toBe(true));
 
   it('rejects a name that is not on the roster', () =>
     expect(isKnownStaff('Mallory')).toBe(false));

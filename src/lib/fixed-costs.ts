@@ -11,16 +11,7 @@
  * profit share, which is 5% of (revenue − logged expenses) for the month.
  */
 
-/** Hourly rate per part-timer. Names must match PART_TIMER_NAMES exactly. */
-export const PART_TIMER_RATES: Record<string, number> = {
-  'Bao Anh':   35_000,
-  'Danny':     35_000,
-  'Minh Chau': 35_000,
-  'Kim An':    35_000,
-  'Bich Van':  35_000,   // Van Nguyen
-  'Le Nghia':  40_000,
-  'Thuy Vy':   40_000,
-};
+import type { PartTimer, PartTimerRate } from './part-timers';
 
 /**
  * A part-timer on the floor for more than 5 hours in a day — one shift or
@@ -82,8 +73,7 @@ function toMin(t: string): number {
 }
 
 function dayNum(date: string): number {
-  const [y, m, d] = date.split('-').map(Number);
-  return Date.UTC(y, m - 1, d) / 86_400_000;
+  return Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 }
 
 /**
@@ -143,6 +133,8 @@ export interface CostLine {
 
 export interface ProjectionInput {
   period: FinancePeriod;
+  roster: PartTimer[];
+  rates: PartTimerRate[];
   /** Shifts dated inside the period. */
   shifts: Shift[];
   /** Check-ins dated inside the period. */
@@ -170,21 +162,51 @@ function fmtHours(min: number): string {
 }
 
 export function projectFixedCosts(input: ProjectionInput): Projection {
-  const { period, shifts, checkins, expenses } = input;
+  const { period, shifts, checkins, expenses, roster, rates } = input;
   const lines: CostLine[] = [];
 
-  // Part-timers: hours actually rostered this finance month × their rate.
-  for (const [name, rate] of Object.entries(PART_TIMER_RATES)) {
-    const own   = shifts.filter(s => s.staff_name === name);
+  for (const person of roster) {
+    const own = shifts.filter(s => [person.name, ...person.aliases].includes(s.staff_name));
+    if (!person.active && own.length === 0) continue;
     const min   = unionMinutes(own);
     const meals = mealDays(own);
+    const personRates = rates.filter(r => r.part_timer_id === person.id)
+      .sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+    const intervals: { start: number; end: number }[] = own.map(s => {
+      const start = dayNum(s.date) * 1440 + toMin(s.start_time);
+      let length = toMin(s.end_time) - toMin(s.start_time);
+      if (length <= 0) length += 1440;
+      return { start, end: start + length };
+    }).sort((a, b) => a.start - b.start);
+    const merged: typeof intervals = [];
+    for (const interval of intervals) {
+      const last = merged[merged.length - 1];
+      if (last && interval.start <= last.end) last.end = Math.max(last.end, interval.end);
+      else merged.push({ ...interval });
+    }
+    const totals = new Map<number, number>();
+    for (const interval of merged) {
+      let cursor = interval.start;
+      while (cursor < interval.end) {
+        const applicable = personRates.filter(r => dayNum(r.effective_from) * 1440 <= cursor);
+        const rate = applicable[applicable.length - 1];
+        if (!rate) throw new Error(`No hourly rate set for ${person.name} on ${new Date(cursor * 60000).toISOString().slice(0, 10)}.`);
+        const next = personRates.find(r => dayNum(r.effective_from) * 1440 > cursor);
+        const end = next ? Math.min(interval.end, dayNum(next.effective_from) * 1440) : interval.end;
+        totals.set(rate.rate, (totals.get(rate.rate) ?? 0) + end - cursor);
+        cursor = end;
+      }
+    }
+    const wage = [...totals].reduce((sum, [rate, minutes]) => sum + minutes * rate / 60, 0);
+    const rateDetail = totals.size
+      ? [...totals].map(([rate, minutes]) => `${fmtHours(minutes)} × ${fmt(rate)}/h`).join(' + ')
+      : '0h';
     lines.push({
       group: 'Part-timers',
-      label: name,
-      detail: `${fmtHours(min)} × ${fmt(rate)}/h` +
+      label: person.name,
+      detail: rateDetail +
         (meals ? ` + ${meals} meal${meals === 1 ? '' : 's'} × ${fmt(MEAL_ALLOWANCE)}` : ''),
-      // Rate is per hour; bill the minutes, rounded to the dong.
-      amount: Math.round(min * rate / 60) + meals * MEAL_ALLOWANCE,
+      amount: Math.round(wage) + meals * MEAL_ALLOWANCE,
       minutes: min,
       meals,
     });

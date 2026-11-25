@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-  financePeriod, unionMinutes, projectFixedCosts, PART_TIMER_RATES,
+  financePeriod, unionMinutes, projectFixedCosts,
   SHINGO_PT_CHECKIN_TYPE, SHINGO_PT_CARD_PRICE,
 } from '../lib/fixed-costs';
-import { PART_TIMER_NAMES } from '../lib/staff';
 import { isKnownCheckinType } from '../lib/pricing';
 
 const SEP = financePeriod('2026-09')!;
@@ -30,7 +29,7 @@ describe('financePeriod', () => {
 
 describe('unionMinutes', () => {
   const s = (date: string, start_time: string, end_time: string) =>
-    ({ staff_name: 'Kim An', date, start_time, end_time });
+    ({ staff_name: 'Example Worker', date, start_time, end_time });
 
   it('counts overlapping shifts once', () => {
     expect(unionMinutes([s('2026-09-01', '15:00', '19:00'), s('2026-09-01', '18:00', '22:00')])).toBe(7 * 60);
@@ -42,12 +41,33 @@ describe('unionMinutes', () => {
 });
 
 describe('projectFixedCosts', () => {
-  const base = { period: SEP, shifts: [], checkins: [], expenses: [] };
+  const roster = ['Worker A', 'Worker B', 'Worker C', 'Worker D', 'Worker E'].map(name =>
+    ({ id: name, name, aliases: [], active: true }));
+  const rates = roster.map(p => ({
+    part_timer_id: p.id, effective_from: '0001-01-01', rate: p.name === 'Worker D' ? 40_000 : 35_000,
+  }));
+  const base = { period: SEP, shifts: [], checkins: [], expenses: [], roster, rates };
 
-  it('only pays part-timers who are on the roster', () => {
-    for (const name of Object.keys(PART_TIMER_RATES)) {
-      expect(PART_TIMER_NAMES as readonly string[]).toContain(name);
-    }
+  it('retains historical names and rates for inactive part-timers', () => {
+    const person = { id: '1', name: 'New Name', aliases: ['Old Name'], active: false };
+    const p = projectFixedCosts({
+      ...base, roster: [person], rates: [
+        { part_timer_id: '1', effective_from: '2026-01-01', rate: 35_000 },
+        { part_timer_id: '1', effective_from: '2026-09-02', rate: 40_000 },
+      ],
+      shifts: [
+        { staff_name: 'Old Name', date: '2026-09-01', start_time: '22:00', end_time: '02:00' },
+        { staff_name: 'New Name', date: '2026-09-02', start_time: '01:00', end_time: '03:00' },
+      ],
+    });
+    expect(line(p, 'New Name')).toMatchObject({ minutes: 300, amount: 190_000 });
+  });
+
+  it('reports shifts without an applicable rate instead of silently omitting pay', () => {
+    expect(() => projectFixedCosts({
+      ...base, rates: [],
+      shifts: [{ staff_name: 'Worker A', date: '2026-09-01', start_time: '10:00', end_time: '12:00' }],
+    })).toThrow('No hourly rate set for Worker A');
   });
 
   it('keys the Shingo share off a real product name', () => {
@@ -58,19 +78,21 @@ describe('projectFixedCosts', () => {
     const p = projectFixedCosts({
       ...base,
       shifts: [
-        { staff_name: 'Le Nghia', date: '2026-09-01', start_time: '09:00', end_time: '13:30' },
-        { staff_name: 'Kim An',   date: '2026-09-02', start_time: '10:00', end_time: '12:00' },
-        { staff_name: 'Danny',    date: '2026-09-02', start_time: '10:00', end_time: '12:00' },
+        { staff_name: 'Worker D', date: '2026-09-01', start_time: '09:00', end_time: '13:30' },
+        { staff_name: 'Worker C', date: '2026-09-02', start_time: '10:00', end_time: '12:00' },
+        { staff_name: 'Worker B', date: '2026-09-02', start_time: '10:00', end_time: '12:00' },
+        { staff_name: 'Worker E', date: '2026-09-02', start_time: '10:00', end_time: '12:00' },
       ],
     });
-    expect(line(p, 'Le Nghia').amount).toBe(180_000);   // 4.5h × 40,000
-    expect(line(p, 'Kim An').amount).toBe(70_000);      // 2h × 35,000
-    expect(line(p, 'Danny').amount).toBe(70_000);        // 2h × 35,000
+    expect(line(p, 'Worker D').amount).toBe(180_000);   // 4.5h × 40,000
+    expect(line(p, 'Worker C').amount).toBe(70_000);    // 2h × 35,000
+    expect(line(p, 'Worker B').amount).toBe(70_000);
+    expect(line(p, 'Worker E').amount).toBe(70_000);
   });
 
   it('adds a 35,000 meal allowance for each day worked over 5 hours', () => {
     const sh = (date: string, start_time: string, end_time: string) =>
-      ({ staff_name: 'Bao Anh', date, start_time, end_time });
+      ({ staff_name: 'Worker A', date, start_time, end_time });
     const p = projectFixedCosts({
       ...base,
       shifts: [
@@ -82,7 +104,7 @@ describe('projectFixedCosts', () => {
         sh('2026-09-04', '12:00', '15:00'),
       ],
     });
-    const l = line(p, 'Bao Anh');
+    const l = line(p, 'Worker A');
     expect(l.meals).toBe(3);
     // 6 + 6 + 5 + 6 = 23h × 35,000 + 3 × 35,000
     expect(l.amount).toBe(23 * 35_000 + 3 * 35_000);

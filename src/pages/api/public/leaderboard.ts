@@ -6,6 +6,7 @@ import { db } from '../../../lib/db';
 import { escapeLike, namesMatch, MAX_NAME } from '../../../lib/validate';
 import { getWallAvailability } from '../../../lib/wall-config';
 import { isKnownStaff } from '../../../lib/staff';
+import { fetchPartTimers } from '../../../lib/part-timers';
 import { fetchAllPages } from '../../../lib/paginate';
 import { nicknameError } from '../../../lib/nickname';
 import {
@@ -176,8 +177,14 @@ export const POST: APIRoute = async ({ request }) => {
   // ── Staff sign-off ────────────────────────────────────────────────────────
   if (!staffName)
     return json({ error: 'A staff member must sign off on this submission.' }, 400);
-  if (!isKnownStaff(staffName))
-    return json({ error: 'Please select a staff member from the list.' }, 400);
+  if (!isKnownStaff(staffName)) {
+    try {
+      if (!(await fetchPartTimers()).some(p => p.active && p.name === staffName))
+        return json({ error: 'Please select a staff member from the list.' }, 400);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : 'Unable to load part-timer roster' }, 500);
+    }
+  }
 
   const signatureImage = validateSignatureImage(body.signature_image);
   if (!signatureImage)

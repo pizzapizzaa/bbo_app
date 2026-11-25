@@ -129,14 +129,14 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
   const PNG_1PX =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-  function submit() {
+  function submit(staffName: string = STAFF_NAMES[0]) {
     return POST({
       request: new Request('http://localhost/api/public/leaderboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customer_name: ALICE.full_name, nickname: 'CrimpQueen', wall: 'W3',
-          grades: { V3: 1 }, staff_name: STAFF_NAMES[0], signature_image: PNG_1PX,
+          grades: { V3: 1 }, staff_name: staffName, signature_image: PNG_1PX,
         }),
       }),
     } as any);
@@ -150,6 +150,12 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
       v0: 0, v1: 0, v2: 0, v3: 2, v4: 0, v5: 0, v6: 0, v7: 0, v8: 0,
     };
     mockFromFn.mockImplementation((table: string) => {
+      if (table === 'part_timer_roster') {
+        return makeBuilder({ data: [
+          { id: '1', name: 'Xuan Tung', aliases: [], active: true },
+          { id: '2', name: 'Former Staff', aliases: [], active: false },
+        ], error: null });
+      }
       const b = makeBuilder({
         data: table === 'customers' ? ALICE : table === 'wall_resets' ? reset : table === 'leaderboard_sends' ? [] : null,
         error: null,
@@ -175,6 +181,12 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
     expect(res.status).toBe(200);
     expect(calls.indexOf('upsert:leaderboard_nicknames'))
       .toBeGreaterThan(calls.indexOf('insert:leaderboard_sends'));
+  });
+
+  it('accepts active roster sign-offs and rejects inactive ones', async () => {
+    mockSubmit({});
+    expect((await submit('Xuan Tung')).status).toBe(200);
+    expect((await submit('Former Staff')).status).toBe(400);
   });
 
   it('leaves the nickname alone when the sends fail', async () => {

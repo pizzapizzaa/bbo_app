@@ -440,6 +440,35 @@ import MainLayout from '../../layouts/MainLayout.astro';
     <div id="pt-mon-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
   </div>
 
+  <div id="roster-editor" class="hidden mt-6 bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+    <h2 class="font-semibold text-gray-800">Manage part-timers</h2>
+    <p class="text-xs text-gray-500 mt-1">Deactivation keeps past shifts. Rate changes apply from their effective date; past rates are retained.</p>
+    <div id="roster-list" class="mt-4 space-y-2"></div>
+    <form id="roster-form" class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <input id="roster-id" type="hidden" />
+      <label class="text-sm text-gray-700">Name
+        <input id="roster-name" required maxlength="100" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2" />
+      </label>
+      <label class="text-sm text-gray-700">Hourly rate (VND)
+        <input id="roster-rate" type="number" min="1" step="1" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2" />
+      </label>
+      <label class="text-sm text-gray-700">Rate effective from
+        <input id="roster-effective" type="date" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2" />
+      </label>
+      <label class="text-sm text-gray-700">Status
+        <select id="roster-active" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2">
+          <option value="true">Active</option><option value="false">Inactive</option>
+        </select>
+      </label>
+      <div class="flex items-end gap-2">
+        <button type="submit" class="bg-orange-500 text-white rounded-lg px-4 py-2">Save</button>
+        <button type="button" onclick="resetRosterForm()" class="border rounded-lg px-4 py-2">New</button>
+      </div>
+    </form>
+    <p class="text-xs text-gray-500 mt-2">For an existing person, leave rate and date blank to keep their rates unchanged.</p>
+    <p id="roster-error" role="alert" class="text-sm text-red-600 mt-2"></p>
+  </div>
+
   <!-- ── Edit Schedule Entry Modal ── -->
   <div id="edit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40"
        onclick="if(event.target===this)closeEditModal()">
@@ -887,13 +916,11 @@ import MainLayout from '../../layouts/MainLayout.astro';
     var scheduleData = [];
     var currentWeekStart;
 
-    // Mirrors STAFF_NAMES / PART_TIMER_NAMES in src/lib/staff.ts — this script is
-    // is:inline and cannot import, so both lists have to be kept in step by hand.
-    var STAFF_NAMES      = ['Huyen', 'Duyen Ha', 'Bao Anh', 'Danny', 'Minh Chau',
-                            'Le Nghia', 'Kim An', 'Bich Van',
-                            'Thuy Vy', 'Hong Hanh'];
-    var PART_TIMER_NAMES = ['Bao Anh', 'Danny', 'Minh Chau', 'Le Nghia', 'Kim An', 'Bich Van',
-                            'Thuy Vy', 'Hong Hanh'];
+    // Non-part-time staff mirror STAFF_NAMES in src/lib/staff.ts.
+    var STAFF_NAMES = ['Huyen', 'Duyen Ha', 'Hong Hanh'];
+    var PART_TIMER_NAMES = [];
+    var partTimerRoster = [];
+    var partTimerRates = [];
 
     // ── Who is looking at this page ───────────────────────────────────────────
     // All part-timers share one login, so the session *role* — not the username —
@@ -911,7 +938,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
 
     /** Hide the controls the current role has no permission to use. */
     function applyRoleVisibility() {
-      ['admin-entry-row', 'btn-duplicate-week'].forEach(function (id) {
+      ['admin-entry-row', 'btn-duplicate-week', 'roster-editor'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.classList.toggle('hidden', !isAdmin);
       });
@@ -941,8 +968,6 @@ import MainLayout from '../../layouts/MainLayout.astro';
     $(document).ready(function () {
       isAdmin = readSessionRole() === 'admin';
       applyRoleVisibility();
-      initNameSelects();
-      buildPartTimerPanel();
 
       document.getElementById('f-date').value = new Date().toISOString().slice(0, 10);
       currentWeekStart = getWeekStart(new Date());
@@ -965,11 +990,10 @@ import MainLayout from '../../layouts/MainLayout.astro';
         renderCalendar();
       });
 
-      loadSchedule();
+      loadRoster();
       $('#f-start, #f-end').on('change', calcDuration);
 
       // Bulk panel init
-      initStaffCheckboxes();
       document.getElementById('b-date-from').addEventListener('change', updateBulkPreview);
       document.getElementById('b-date-to').addEventListener('change', updateBulkPreview);
       document.getElementById('b-count').addEventListener('input', updateBulkPreview);
@@ -977,6 +1001,77 @@ import MainLayout from '../../layouts/MainLayout.astro';
         cb.addEventListener('change', updateBulkPreview);
       });
     });
+
+      function loadRoster() {
+        return apiFetch('/api/part-timers')
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (data.error) throw new Error(data.error);
+            partTimerRoster = data.roster;
+            partTimerRates = data.rates || [];
+            PART_TIMER_NAMES = partTimerRoster.filter(function (p) { return p.active; }).map(function (p) { return p.name; });
+            initNameSelects();
+            initStaffCheckboxes();
+            renderRosterEditor();
+            loadSchedule();
+          })
+          .catch(function (err) { showToast('Failed to load part-timer roster: ' + err.message, 'error'); });
+      }
+
+      function renderRosterEditor() {
+        if (!isAdmin) return;
+        document.getElementById('roster-list').innerHTML = partTimerRoster.map(function (p) {
+          var rates = partTimerRates.filter(function (r) { return r.part_timer_id === p.id; });
+          var last = rates[rates.length - 1];
+          return '<div class="flex justify-between gap-3 border rounded-lg p-3 text-sm">' +
+            '<span>' + escHtml(p.name) + ' · ' + (p.active ? 'Active' : 'Inactive') +
+            (last ? ' · ' + Number(last.rate).toLocaleString('en-US') + ' VND/h from ' + escHtml(last.effective_from) : ' · No rate set') +
+            '</span><button type="button" class="text-orange-600" onclick="editRoster(\'' + escHtml(p.id) + '\')">Edit</button></div>';
+        }).join('');
+      }
+
+      function resetRosterForm() {
+        document.getElementById('roster-form').reset();
+        document.getElementById('roster-id').value = '';
+        document.getElementById('roster-error').textContent = '';
+      }
+
+      function editRoster(id) {
+        var person = partTimerRoster.find(function (p) { return p.id === id; });
+        if (!person) return;
+        resetRosterForm();
+        document.getElementById('roster-id').value = id;
+        document.getElementById('roster-name').value = person.name;
+        document.getElementById('roster-active').value = String(person.active);
+        document.getElementById('roster-name').focus();
+      }
+
+      document.getElementById('roster-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var id = document.getElementById('roster-id').value;
+        var rate = document.getElementById('roster-rate').value;
+        var effective = document.getElementById('roster-effective').value;
+        var error = document.getElementById('roster-error');
+        if ((!id && !rate) || (!!rate !== !!effective)) {
+          error.textContent = 'Enter a rate and effective date together; new part-timers need both.';
+          return;
+        }
+        var button = this.querySelector('button[type="submit"]');
+        button.disabled = true;
+        apiFetch('/api/part-timers/save', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: id || null, name: document.getElementById('roster-name').value,
+            active: document.getElementById('roster-active').value === 'true',
+            rate: rate ? Number(rate) : null, effective_from: effective || null
+          })
+        }).then(function (res) { return res.json(); }).then(function (data) {
+          if (data.error) throw new Error(data.error);
+          resetRosterForm();
+          return loadRoster();
+        }).catch(function (err) { error.textContent = err.message; })
+          .finally(function () { button.disabled = false; });
+      });
 
     // ══════════════════════════════════════════════════════════════════════════
     // ── Part-time shifts ──────────────────────────────────────────────────────
@@ -1520,18 +1615,15 @@ import MainLayout from '../../layouts/MainLayout.astro';
     }
 
     // ── Part-timer hours summary ──
-    // Driven by PART_TIMER_NAMES so a new part-timer only has to be added once.
     var ptMonth = null; // Date set to 1st of the selected finance month
 
-    function ptSlug(name) { return name.toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
-
-    function ptTileHtml(prefix, name, suffix, valueClass) {
+    function ptTileHtml(prefix, person, suffix, valueClass) {
       return '<div class="bg-gray-800 rounded-xl border border-gray-700 p-4">' +
         '<p class="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">' +
-          escHtml(name) + ' · ' + suffix + '</p>' +
-        '<p id="pt-' + prefix + '-' + ptSlug(name) + '" ' +
+          escHtml(person.name) + ' · ' + suffix + '</p>' +
+        '<p id="pt-' + prefix + '-' + person.id + '" ' +
           'class="text-xl font-bold ' + valueClass + ' tabular-nums mt-1">—</p>' +
-        '<p id="pt-' + prefix + '-meals-' + ptSlug(name) + '" class="text-[11px] text-gray-400 tabular-nums mt-0.5"></p>' +
+        '<p id="pt-' + prefix + '-meals-' + person.id + '" class="text-[11px] text-gray-400 tabular-nums mt-0.5"></p>' +
         '</div>';
     }
 
@@ -1545,13 +1637,13 @@ import MainLayout from '../../layouts/MainLayout.astro';
         '</div>';
     }
 
-    function buildPartTimerPanel() {
+    function buildPartTimerPanel(weekRoster, monthRoster) {
       document.getElementById('pt-roster-label').textContent = PART_TIMER_NAMES.join(' · ');
       document.getElementById('pt-week-grid').innerHTML =
-        PART_TIMER_NAMES.map(function (n) { return ptTileHtml('week', n, 'This Week', 'text-amber-300'); }).join('') +
+        weekRoster.map(function (p) { return ptTileHtml('week', p, 'This Week', 'text-amber-300'); }).join('') +
         ptTotalTileHtml('week', 'This Week', 'border-orange-800/60', 'text-orange-400');
       document.getElementById('pt-mon-grid').innerHTML =
-        PART_TIMER_NAMES.map(function (n) { return ptTileHtml('mon', n, 'This Month', 'text-emerald-400'); }).join('') +
+        monthRoster.map(function (p) { return ptTileHtml('mon', p, 'This Month', 'text-emerald-400'); }).join('') +
         ptTotalTileHtml('mon', 'This Month', 'border-emerald-800/60', 'text-emerald-400');
     }
 
@@ -1581,15 +1673,15 @@ import MainLayout from '../../layouts/MainLayout.astro';
       return { start: fmtDate(start), end: fmtDate(end), startDate: start, endDate: end };
     }
 
-    function staffShiftsIn(staffName, dateSet) {
+    function staffShiftsIn(person, dateSet) {
       return scheduleData.filter(function (s) {
-        return s.staff_name === staffName && dateSet.indexOf(s.date) !== -1;
+        return [person.name].concat(person.aliases).indexOf(s.staff_name) !== -1 && dateSet.indexOf(s.date) !== -1;
       });
     }
 
-    function staffShiftsInRange(staffName, rangeStart, rangeEnd) {
+    function staffShiftsInRange(person, rangeStart, rangeEnd) {
       return scheduleData.filter(function (s) {
-        return s.staff_name === staffName &&
+        return [person.name].concat(person.aliases).indexOf(s.staff_name) !== -1 &&
                s.date && s.date >= rangeStart && s.date <= rangeEnd;
       });
     }
@@ -1622,6 +1714,9 @@ import MainLayout from '../../layouts/MainLayout.astro';
 
       // Finance month range
       var fin = getFinanceMonthRange();
+      var weekRoster = partTimerRoster.filter(function (p) { return p.active || staffShiftsIn(p, weekDates).length; });
+      var monthRoster = partTimerRoster.filter(function (p) { return p.active || staffShiftsInRange(p, fin.start, fin.end).length; });
+      buildPartTimerPanel(weekRoster, monthRoster);
 
       // Finance period label
       var startLabel = MONTHS_SHORT[fin.startDate.getMonth()] + ' ' + fin.startDate.getDate();
@@ -1629,17 +1724,21 @@ import MainLayout from '../../layouts/MainLayout.astro';
       document.getElementById('pt-finance-period').textContent = 'Finance period: ' + startLabel + ' – ' + endLabel;
 
       var weekTotal = 0, monTotal = 0, weekMeals = 0, monMeals = 0;
-      PART_TIMER_NAMES.forEach(function (name) {
-        var wShifts = staffShiftsIn(name, weekDates);
-        var mShifts = staffShiftsInRange(name, fin.start, fin.end);
+      partTimerRoster.forEach(function (person) {
+        var wShifts = staffShiftsIn(person, weekDates);
+        var mShifts = staffShiftsInRange(person, fin.start, fin.end);
         var wMin = unionMinutes(wShifts), mMin = unionMinutes(mShifts);
         var wMeal = mealDays(wShifts),    mMeal = mealDays(mShifts);
         weekTotal += wMin;  monTotal += mMin;
         weekMeals += wMeal; monMeals += mMeal;
-        document.getElementById('pt-week-' + ptSlug(name)).textContent = fmtHours(wMin);
-        document.getElementById('pt-mon-'  + ptSlug(name)).textContent = fmtHours(mMin);
-        document.getElementById('pt-week-meals-' + ptSlug(name)).textContent = fmtMeals(wMeal);
-        document.getElementById('pt-mon-meals-'  + ptSlug(name)).textContent = fmtMeals(mMeal);
+        if (weekRoster.indexOf(person) !== -1) {
+          document.getElementById('pt-week-' + person.id).textContent = fmtHours(wMin);
+          document.getElementById('pt-week-meals-' + person.id).textContent = fmtMeals(wMeal);
+        }
+        if (monthRoster.indexOf(person) !== -1) {
+          document.getElementById('pt-mon-' + person.id).textContent = fmtHours(mMin);
+          document.getElementById('pt-mon-meals-' + person.id).textContent = fmtMeals(mMeal);
+        }
       });
       document.getElementById('pt-week-total').textContent = fmtHours(weekTotal);
       document.getElementById('pt-mon-total').textContent  = fmtHours(monTotal);
@@ -1651,6 +1750,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
       apiFetch('/api/schedule')
         .then(function (res) { return res.json(); })
         .then(function (data) {
+          if (data.error) throw new Error(data.error);
           scheduleData = data.entries || [];
           renderCalendar();
           updatePartTimerStats();

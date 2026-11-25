@@ -5,6 +5,7 @@ import { db } from '../../../../lib/db';
 import { ok, serverError, unauthorized, authFromRequest } from '../../../../lib/auth';
 import { isValidUUID, gymToday, MAX_NAME } from '../../../../lib/validate';
 import { canonicalStaffName } from '../../../../lib/staff';
+import { canonicalPartTimerName, fetchPartTimers } from '../../../../lib/part-timers';
 
 /**
  * Claiming and releasing open part-time shifts.
@@ -45,7 +46,12 @@ export const POST: APIRoute = async ({ params, request }) => {
   try { body = await request.json(); }
   catch { return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 }); }
 
-  const name = canonicalStaffName(String(body.part_timer_name ?? ''));
+  let name = canonicalStaffName(String(body.part_timer_name ?? ''));
+  try {
+    name = canonicalPartTimerName(name, await fetchPartTimers()) ?? name;
+  } catch (error) {
+    return serverError(error instanceof Error ? error.message : 'Unable to load part-timer roster');
+  }
   if (!name) {
     return new Response(JSON.stringify({ error: 'Please select your name' }), { status: 400 });
   }

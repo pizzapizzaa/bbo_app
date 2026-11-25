@@ -1,6 +1,7 @@
 -- ══════════════════════════════════════════════════════════════════════════════
 -- BBO Gym POS — Database Schema
 -- Run this once in the Supabase SQL Editor (Dashboard → SQL Editor → New Query)
+-- Apply migration-part-timer-roster.sql separately for the editable roster.
 -- ══════════════════════════════════════════════════════════════════════════════
 
 -- ── Customers ───────────────────────────────────────────────────────────────
