@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { makeBuilder } from './_utils';
 
 const mockFrom = vi.hoisted(() => vi.fn());
@@ -39,6 +41,55 @@ describe('PATCH /api/customers/:id', () => {
     expect(response.status).toBe(200);
     expect(builder.update).toHaveBeenCalledWith(updates);
     expect((await response.json()).row).toMatchObject(updates);
+  });
+
+  describe('customer details modal', () => {
+    it.each(['Signed', ''])('opens and populates the profile with waiver %j', (waiver) => {
+      const source = readFileSync(new URL('../pages/pos/customers.astro', import.meta.url), 'utf8');
+      const elements = new Map(Array.from(source.matchAll(/\bid="(edit-customer-[^"]+)"/g), ([, id]) => [
+        id,
+        {
+          value: '',
+          textContent: '',
+          reset: vi.fn(),
+          focus: vi.fn(),
+          classList: { add: vi.fn(), remove: vi.fn() },
+        },
+      ]));
+      const profile = {
+        'Full Name': 'Test Customer',
+        'DOB': '01/02/1990',
+        'Email': 'customer@example.com',
+        'Telephone no': '0123456789',
+        'Emergency contact': 'Emergency Person',
+        'Note': 'Test note',
+        'Waiver form (old)': waiver,
+      };
+      const script = source.slice(
+        source.indexOf('var editCustomerId = null;'),
+        source.indexOf('// ── Edit Membership Modal'),
+      );
+
+      runInNewContext(script + '\nopenEditCustomer("customer-id");', {
+        customerRows: [{ _id: 'customer-id', ...profile }],
+        document: { getElementById: (id: string) => elements.get(id) ?? null },
+        setTimeout: (callback: () => void) => callback(),
+      });
+
+      for (const [id, value] of [
+        ['full-name', profile['Full Name']],
+        ['dob', profile.DOB],
+        ['email', profile.Email],
+        ['telephone', profile['Telephone no']],
+        ['emergency-contact', profile['Emergency contact']],
+        ['note', profile.Note],
+        ['waiver-form', waiver],
+      ]) {
+        expect(elements.get('edit-customer-' + id)?.value).toBe(value);
+      }
+      expect(elements.get('edit-customer-modal')?.classList.remove).toHaveBeenCalledWith('hidden');
+      expect(elements.get('edit-customer-full-name')?.focus).toHaveBeenCalled();
+    });
   });
 
   it('rejects a blank customer name without writing to the database', async () => {
