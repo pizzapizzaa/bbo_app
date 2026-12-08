@@ -2,7 +2,7 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { db } from '../../../lib/db';
-import { ok, serverError } from '../../../lib/auth';
+import { adminOnly, ok, serverError } from '../../../lib/auth';
 import { fetchAllPages } from '../../../lib/paginate';
 import { isValidDate, MAX_TEXT } from '../../../lib/validate';
 
@@ -18,6 +18,9 @@ export const GET: APIRoute = async () => {
 
 /** POST /api/routesetting — add a new routesetting session */
 export const POST: APIRoute = async ({ request }) => {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
+
   let body: { date: string; walls?: string; setters?: string; styles?: string; notes?: string };
   try { body = await request.json(); }
   catch { return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 }); }

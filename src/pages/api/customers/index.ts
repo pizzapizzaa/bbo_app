@@ -2,7 +2,7 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { db } from '../../../lib/db';
-import { adminOnly, ok, serverError } from '../../../lib/auth';
+import { adminOnly, authFromRequest, ok, serverError } from '../../../lib/auth';
 import { fetchAllPages } from '../../../lib/paginate';
 import { withRentalPctFallback } from '../../../lib/referral';
 
@@ -20,14 +20,21 @@ const COL_MAP: Record<string, string> = {
 // DB column → display header (inverse map)
 const DISPLAY_HEADERS = ['Full Name', 'DOB', 'Email', 'Telephone no', 'Emergency contact', 'Note', 'Waiver form (old)', 'Punches', 'PT Punches', 'Membership', 'Member Until', 'Referral Codes'];
 
-/** GET /api/customers — return all customers.
- *  This is used by the POS check-in dropdown, so read access must remain
- *  available without admin auth. Only mutating routes gate on adminOnly(). */
-export const GET: APIRoute = async () => {
+/** GET /api/customers — admins receive full records; staff receive check-in fields only. */
+export const GET: APIRoute = async ({ request }) => {
   try {
+  const auth = await authFromRequest(request);
+  if (!auth) return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    status: 401,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  const isAdmin = auth.role === 'admin';
+
   const { data, error } = await fetchAllPages((from, to) =>
     db.from('customers')
-      .select('id, full_name, dob, email, telephone, emergency_contact, note, waiver_form, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_start_date, membership_end_date, created_at, registration_source')
+      .select(isAdmin
+        ? 'id, full_name, dob, email, telephone, emergency_contact, note, waiver_form, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_start_date, membership_end_date, created_at, registration_source'
+        : 'id, full_name, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_end_date')
       .order('full_name')
       .range(from, to)
   );
@@ -40,56 +47,63 @@ export const GET: APIRoute = async () => {
   // A missing table (migration not run yet) degrades to "no codes" rather
   // than breaking the whole customer list.
   const codesByOwner = new Map<string, any[]>();
-  const codesResult = await withRentalPctFallback((columns) =>
-    fetchAllPages((from, to) =>
-      db.from('referral_codes')
-        .select(columns)
-        .not('owner_id', 'is', null)
-        .order('created_at', { ascending: true })
-        .range(from, to) as PromiseLike<{ data: any[] | null; error: any }>
-    ), 'created_at');
-  if (!codesResult.error) {
-    codesResult.data.forEach((c: any) => {
-      const list = codesByOwner.get(c.owner_id) ?? [];
-      list.push({
-        id:                  c.id,
-        code:                c.code ?? '',
-        discount_pct:        c.discount_pct ?? 0,
-        rental_discount_pct: c.rental_discount_pct ?? 0,
-        label:               c.label ?? '',
-        is_active:           c.is_active !== false,
+  if (isAdmin) {
+    const codesResult = await withRentalPctFallback((columns) =>
+      fetchAllPages((from, to) =>
+        db.from('referral_codes')
+          .select(columns)
+          .not('owner_id', 'is', null)
+          .order('created_at', { ascending: true })
+          .range(from, to) as PromiseLike<{ data: any[] | null; error: any }>
+      ), 'created_at');
+    if (!codesResult.error) {
+      codesResult.data.forEach((c: any) => {
+        const list = codesByOwner.get(c.owner_id) ?? [];
+        list.push({
+          id:                  c.id,
+          code:                c.code ?? '',
+          discount_pct:        c.discount_pct ?? 0,
+          rental_discount_pct: c.rental_discount_pct ?? 0,
+          label:               c.label ?? '',
+          is_active:           c.is_active !== false,
+        });
+        codesByOwner.set(c.owner_id, list);
       });
-      codesByOwner.set(c.owner_id, list);
-    });
+    }
   }
 
-  // Map DB rows back to the original CSV-style header names for the frontend
-  const rows = data.map((r: any) => ({
-    _id:                  r.id,
-    _created_at:          r.created_at ?? '',
-    _registration_source: r.registration_source ?? 'unknown',
-    'Full Name':          r.full_name,
-    'DOB':                r.dob,
-    'Email':              r.email,
-    'Telephone no':       r.telephone,
-    'Emergency contact':  r.emergency_contact,
-    'Note':               r.note,
-    'Waiver form (old)':  r.waiver_form,
-    'Punch Card':           r.is_punch_card_holder ? 'Yes' : 'No',
-    'Punches':              r.punches_remaining ?? 0,
-    'PT Punches':           r.pt_punches_remaining ?? 0,
-    _is_punch_card_holder:  r.is_punch_card_holder ?? false,
-    _punches_remaining:     r.punches_remaining ?? 0,
-    _pt_punches_remaining:  r.pt_punches_remaining ?? 0,
-    'Membership':           r.membership_type ?? '',
-    'Member Until':         r.membership_end_date ?? '',
-    _membership_type:       r.membership_type ?? '',
-    _membership_start_date: r.membership_start_date ?? '',
-    _membership_end_date:   r.membership_end_date ?? '',
-    // Searchable/sortable text for the column; _referral_codes drives the cell.
-    'Referral Codes':       (codesByOwner.get(r.id) ?? []).map((c: any) => c.code).join(', '),
-    _referral_codes:        codesByOwner.get(r.id) ?? [],
-  }));
+  const rows = data.map((r: any) => {
+    const checkinRow = {
+      _id:                  r.id,
+      'Full Name':          r.full_name,
+      'Punch Card':         r.is_punch_card_holder ? 'Yes' : 'No',
+      'Punches':            r.punches_remaining ?? 0,
+      'PT Punches':         r.pt_punches_remaining ?? 0,
+      _is_punch_card_holder: r.is_punch_card_holder ?? false,
+      _punches_remaining:    r.punches_remaining ?? 0,
+      _pt_punches_remaining: r.pt_punches_remaining ?? 0,
+      'Membership':          r.membership_type ?? '',
+      'Member Until':        r.membership_end_date ?? '',
+      _membership_type:      r.membership_type ?? '',
+      _membership_end_date:  r.membership_end_date ?? '',
+    };
+    if (!isAdmin) return checkinRow;
+    return {
+      ...checkinRow,
+      _created_at:          r.created_at ?? '',
+      _registration_source: r.registration_source ?? 'unknown',
+      'DOB':                r.dob,
+      'Email':              r.email,
+      'Telephone no':       r.telephone,
+      'Emergency contact':  r.emergency_contact,
+      'Note':               r.note,
+      'Waiver form (old)':  r.waiver_form,
+      _membership_start_date: r.membership_start_date ?? '',
+      // Searchable/sortable text for the column; _referral_codes drives the cell.
+      'Referral Codes': (codesByOwner.get(r.id) ?? []).map((c: any) => c.code).join(', '),
+      _referral_codes: codesByOwner.get(r.id) ?? [],
+    };
+  });
 
   const response = ok({ headers: DISPLAY_HEADERS, rows, total });
   response.headers.set('Cache-Control', 'private, no-store');

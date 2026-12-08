@@ -2,9 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeBuilder } from './_utils';
 
 const mockFromFn = vi.hoisted(() => vi.fn());
+const mockAuthFromRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('../lib/db', () => ({
   db: { from: mockFromFn },
+}));
+vi.mock('../lib/auth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../lib/auth')>(),
+  authFromRequest: mockAuthFromRequest,
 }));
 
 import { GET, POST } from '../pages/api/public/leaderboard';
@@ -20,6 +25,7 @@ function get(query = '') {
 
 beforeEach(() => {
   mockFromFn.mockReset();
+  mockAuthFromRequest.mockResolvedValue({ username: 'parttimer', role: 'staff' });
   mockFromFn.mockImplementation(() => makeBuilder({ data: null, error: null }));
 });
 
@@ -141,6 +147,13 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
       }),
     } as any);
   }
+
+  it('rejects submissions without an authenticated staff session', async () => {
+    mockAuthFromRequest.mockResolvedValueOnce(null);
+    const res = await submit();
+    expect(res.status).toBe(401);
+    expect(mockFromFn).not.toHaveBeenCalled();
+  });
 
   /** Every step succeeds except the ones named in `fail`; records the call order. */
   function mockSubmit(fail: { sends?: boolean; nickname?: any }) {

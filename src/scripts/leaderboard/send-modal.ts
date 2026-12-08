@@ -318,7 +318,10 @@ submitBtn.addEventListener('click', async () => {
   try {
     const res = await fetch('/api/public/leaderboard', {
       method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + (localStorage.getItem('bbo_token') || ''),
+      },
       body:    JSON.stringify({
         customer_name:   state.customerName,
         nickname:        state.nickname,

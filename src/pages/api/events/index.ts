@@ -2,7 +2,7 @@ export const prerender = false;
 
 import type { APIRoute } from 'astro';
 import { db } from '../../../lib/db';
-import { ok, serverError } from '../../../lib/auth';
+import { adminOnly, ok, serverError } from '../../../lib/auth';
 import { fetchAllPages } from '../../../lib/paginate';
 import { isValidDate, isValidTime, MAX_TEXT } from '../../../lib/validate';
 
@@ -21,8 +21,11 @@ export const GET: APIRoute = async () => {
   return ok({ entries: data });
 };
 
-/** POST /api/events — admin only (enforced in middleware) */
+/** POST /api/events — admin only */
 export const POST: APIRoute = async ({ request }) => {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
+
   let body: {
     event_type: string;
     title?: string;

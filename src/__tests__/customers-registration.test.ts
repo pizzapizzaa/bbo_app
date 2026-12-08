@@ -2,15 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBuilder } from './_utils';
 
 const mockFrom = vi.hoisted(() => vi.fn());
+const mockAuthFromRequest = vi.hoisted(() => vi.fn());
 vi.mock('../lib/db', () => ({ db: { from: mockFrom } }));
 vi.mock('../lib/auth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../lib/auth')>(),
   adminOnly: vi.fn(async () => null),
+  authFromRequest: mockAuthFromRequest,
 }));
 import { POST as register } from '../pages/api/public/register';
 import { GET as getCustomers, PUT as addCustomer, POST as importCustomers } from '../pages/api/customers/index';
 
-beforeEach(() => mockFrom.mockReset());
+beforeEach(() => {
+  mockFrom.mockReset();
+  mockAuthFromRequest.mockResolvedValue({ username: 'parttimer', role: 'staff' });
+});
 
 describe('customer registration metadata', () => {
   it('marks self-registration on the server, ignoring a supplied source', async () => {
@@ -24,6 +29,7 @@ describe('customer registration metadata', () => {
   });
 
   it('returns creation timestamps and sources without adding visible table columns', async () => {
+    mockAuthFromRequest.mockResolvedValue({ username: 'admin', role: 'admin' });
     mockFrom.mockImplementation((table: string) => makeBuilder({ data: table === 'customers' ? [
       { id: 'new', full_name: 'New Climber', created_at: '2026-10-12T03:00:00Z', registration_source: 'self' },
       { id: 'old', full_name: 'Existing Climber' },
@@ -38,7 +44,12 @@ describe('customer registration metadata', () => {
 
   it('allows the POS check-in form to load the customer list without an admin session', async () => {
     mockFrom.mockImplementation((table: string) => makeBuilder({ data: table === 'customers' ? [
-      { id: 'customer-1', full_name: 'Alice Nguyen' },
+      {
+        id: 'customer-1', full_name: 'Alice Nguyen', email: 'alice@example.com',
+        telephone: '123', emergency_contact: 'Emergency Person', note: 'Private note',
+        waiver_form: 'private-waiver', punches_remaining: 2, is_punch_card_holder: true,
+        pt_punches_remaining: 1, membership_type: 'Monthly', membership_end_date: '2027-01-01',
+      },
       { id: 'customer-2', full_name: 'Bao Tran' },
     ] : [], error: null }));
 
@@ -46,6 +57,19 @@ describe('customer registration metadata', () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.rows.map((row: any) => row['Full Name'])).toEqual(['Alice Nguyen', 'Bao Tran']);
+    expect(data.rows[0]).toMatchObject({
+      _id: 'customer-1',
+      _is_punch_card_holder: true,
+      _punches_remaining: 2,
+      _pt_punches_remaining: 1,
+      _membership_type: 'Monthly',
+      _membership_end_date: '2027-01-01',
+    });
+    expect(data.rows[0]).not.toHaveProperty('Email');
+    expect(data.rows[0]).not.toHaveProperty('Telephone no');
+    expect(data.rows[0]).not.toHaveProperty('Emergency contact');
+    expect(data.rows[0]).not.toHaveProperty('Note');
+    expect(data.rows[0]).not.toHaveProperty('Waiver form (old)');
   });
 
   it('tags staff-created customers even if the input claims self-registration', async () => {

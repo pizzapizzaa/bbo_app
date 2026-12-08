@@ -225,6 +225,10 @@ const PRICING_DATA = {
                 <div class="space-y-2">
                   <p class="text-xs text-gray-500 uppercase tracking-wide">{g.group}</p>
 
+                  <!-- Tier sets use one checkbox and stepper. syncAddonTier()
+                       writes the selected product name and price onto the
+                       checkbox so submission and discount lookup use the same
+                       data attributes as regular add-ons. -->
                   {g.entries.map((e) => e.kind === 'single' ? (
                     <div data-addon-item>
                       <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
@@ -246,12 +250,6 @@ const PRICING_DATA = {
                       )}
                     </div>
                   ) : (
-                    <!-- A tier set: one checkbox, one stepper. syncAddonTier()
-                         writes the chosen tier's product name and price onto the
-                         checkbox, so the totals, the submitted add-on list and
-                         the rental-discount lookup read the same data attributes
-                         as every other add-on — and the name that lands on the
-                         row is a real product the server will accept. -->
                     <div>
                       <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
                         <input type="checkbox" id={`addon-tier-${slug(e.name)}`}

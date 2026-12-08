@@ -3,6 +3,7 @@ export const prerender = false;
 import type { APIRoute } from 'astro';
 import { randomUUID } from 'crypto';
 import { db } from '../../../lib/db';
+import { authFromRequest } from '../../../lib/auth';
 import { escapeLike, namesMatch, MAX_NAME } from '../../../lib/validate';
 import { getWallAvailability } from '../../../lib/wall-config';
 import { isKnownStaff } from '../../../lib/staff';
@@ -147,6 +148,11 @@ export const GET: APIRoute = async ({ url }) => {
 //         staff_name, signature_image }
 // Every submission must be signed off by a staff member on the kiosk.
 export const POST: APIRoute = async ({ request }) => {
+  const auth = await authFromRequest(request);
+  if (!auth || (auth.role !== 'admin' && auth.role !== 'staff')) {
+    return json({ error: 'Staff sign-in is required to submit a signed send.' }, 401);
+  }
+
   let body: {
     customer_name?: unknown;
     nickname?: unknown;
