@@ -13,6 +13,13 @@ const ORDINARY = '2026-06-15';
 const PROMO_DAY = '2026-09-01';
 
 describe('beverage quantities', () => {
+  it('lists Oatmilk as a quantity-based drink at 12,000 VND', () => {
+    expect(ADDONS).toContainEqual({
+      name: 'Oatmilk', price: 12_000, rental: false, group: 'Food & Drinks', quantity: true,
+    });
+    expect(computeCheckinAmount({ date: ORDINARY, addons: ['Oatmilk'] }).amount).toBe(12_000);
+  });
+
   it('prices every drink while keeping rental discounts off beverages', () => {
     const price = computeCheckinAmount({ date: ORDINARY, addons: ['Pocari', 'Pocari', 'Pocari', 'Shoes Rental'], discount: 'referral', referral: { discount_pct: 20, rental_discount_pct: 50 } });
     expect(price.amount).toBe(64_000);

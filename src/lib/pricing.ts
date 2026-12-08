@@ -120,6 +120,7 @@ export const ADDONS: AddonDef[] = [
   { name: 'Socks',                         price: 10_000, rental: false, group: 'Climbing' },
   { name: 'Vitani Dasani',                 price:  8_000, rental: false, group: 'Food & Drinks', quantity: true },
   { name: 'Ionlife',                       price: 10_000, rental: false, group: 'Food & Drinks', quantity: true },
+  { name: 'Oatmilk',                       price: 12_000, rental: false, group: 'Food & Drinks', quantity: true },
   { name: 'Pocari',                        price: 18_000, rental: false, group: 'Food & Drinks', quantity: true },
   { name: 'Apple',                         price: 33_000, rental: false, group: 'Food & Drinks', quantity: true },
 ];
