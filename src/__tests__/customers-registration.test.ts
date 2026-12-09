@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBuilder } from './_utils';
+import { customerGroups } from '../scripts/checkin/multi-checkin';
 
 const mockFrom = vi.hoisted(() => vi.fn());
 const mockAuthFromRequest = vi.hoisted(() => vi.fn());
@@ -92,5 +93,49 @@ describe('customer registration metadata', () => {
     }) } as any);
     expect(response.status).toBe(200);
     expect(inserted).toHaveBeenCalledWith([expect.objectContaining({ registration_source: 'import' })]);
+  });
+});
+
+describe('check-in registration ordering', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['staff', 'admin'])('groups today’s self-registrations for %s without exposing staff metadata', async (role) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-12T12:30:00Z'));
+    mockAuthFromRequest.mockResolvedValue({ username: role, role });
+    const records = [
+      { id: 'old', full_name: 'Alice Yesterday', created_at: '2026-10-11T16:59:59Z', registration_source: 'self' },
+      { id: 'early', full_name: 'Climber Early', created_at: '2026-10-11T17:00:00Z', registration_source: 'self' },
+      { id: 'late', full_name: 'Climber Late', created_at: '2026-10-12T12:00:00Z', registration_source: 'self' },
+      { id: 'staff', full_name: 'Climber Staff', created_at: '2026-10-12T12:20:00Z', registration_source: 'staff' },
+      { id: 'invalid', full_name: 'Invalid Date', created_at: 'invalid', registration_source: 'self' },
+    ];
+    const customerQuery = makeBuilder({ data: records, error: null });
+    mockFrom.mockImplementation((table: string) => table === 'customers' ? customerQuery : makeBuilder({ data: [], error: null }));
+    const request = new Request('http://localhost/api/customers');
+    const response = await getCustomers({ request } as any);
+    expect(response.status).toBe(200);
+    expect(customerQuery.select.mock.calls[0][0]).toContain('created_at');
+    expect(customerQuery.select.mock.calls[0][0]).toContain('registration_source');
+    const { rows } = await response.json();
+    expect(rows.map((row: { _id: string }) => row._id)).toEqual(records.map((row) => row.id));
+    const groups = customerGroups(rows, 'Climber');
+    expect(groups.newlyRegistered.map((row) => row._id)).toEqual(['late', 'early']);
+    expect(groups.others.map((row) => row._id)).toEqual(['staff']);
+    expect(rows.find((row: { _id: string }) => row._id === 'old')._new_registration_order).toBeNull();
+    expect(rows.find((row: { _id: string }) => row._id === 'invalid')._new_registration_order).toBeNull();
+    if (role === 'staff') {
+      for (const row of rows) {
+        expect(row).not.toHaveProperty('_created_at');
+        expect(row).not.toHaveProperty('_registration_source');
+        expect(row).not.toHaveProperty('Email');
+      }
+    } else {
+      expect(rows.find((row: { _id: string }) => row._id === 'late')._registration_source).toBe('self');
+    }
+
+    vi.setSystemTime(new Date('2026-10-12T17:00:00Z'));
+    const nextDay = await (await getCustomers({ request } as any)).json();
+    expect(customerGroups(nextDay.rows).newlyRegistered).toEqual([]);
   });
 });

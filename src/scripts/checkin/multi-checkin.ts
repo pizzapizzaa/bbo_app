@@ -1,12 +1,11 @@
 import { ADDONS, MANUAL_DISCOUNTS, checkinTypePrice, computeCheckinAmount, type ReferralTerms } from '../../lib/pricing';
-import { gymToday, isValidDate, isValidTime, MAX_NAME, MAX_TEXT } from '../../lib/validate';
+import { isValidDate, isValidTime, MAX_NAME, MAX_TEXT } from '../../lib/validate';
 import { startCustomerRefresh } from '../customers/refresh';
 import { initAddonQuantities, selectedAddonNames } from './addon-quantities';
 
 export interface Customer {
 	_id: string;
-	_created_at?: string;
-	_registration_source?: string;
+	_new_registration_order?: number | null;
 	'Full Name': string;
 	_membership_type?: string;
 	_membership_end_date?: string;
@@ -19,19 +18,16 @@ function foldedName(name: string) {
 	return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u0111\u0110]/g, 'd').toLowerCase();
 }
 
-export function customerGroups(customers: Customer[], query = '', today = gymToday()) {
+export function customerGroups(customers: Customer[], query = '') {
 	const terms = foldedName(query.trim()).split(/\s+/).filter(Boolean);
-	const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 	const newlyRegistered: Customer[] = [];
 	const others: Customer[] = [];
 	for (const customer of customers) {
 		const words = foldedName(customer['Full Name']).split(/\s+/);
 		if (!terms.every((term) => words.some((word) => word.startsWith(term)))) continue;
-		const created = customer._created_at ? new Date(customer._created_at) : null;
-		const isNew = customer._registration_source === 'self' && created && Number.isFinite(created.getTime()) && formatter.format(created) === today;
-		(isNew ? newlyRegistered : others).push(customer);
+		(typeof customer._new_registration_order === 'number' ? newlyRegistered : others).push(customer);
 	}
-	newlyRegistered.sort((first, second) => Date.parse(second._created_at!) - Date.parse(first._created_at!) || first._id.localeCompare(second._id));
+	newlyRegistered.sort((first, second) => first._new_registration_order! - second._new_registration_order!);
 	others.sort((first, second) => Number(!foldedName(first['Full Name']).startsWith(foldedName(query.trim()))) - Number(!foldedName(second['Full Name']).startsWith(foldedName(query.trim()))) || first['Full Name'].localeCompare(second['Full Name']));
 	return { newlyRegistered, others };
 }

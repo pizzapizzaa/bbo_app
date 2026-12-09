@@ -5,6 +5,7 @@ import { db } from '../../../lib/db';
 import { adminOnly, authFromRequest, ok, serverError } from '../../../lib/auth';
 import { fetchAllPages } from '../../../lib/paginate';
 import { withRentalPctFallback } from '../../../lib/referral';
+import { gymToday } from '../../../lib/validate';
 
 // Column map: CSV header → DB column name
 const COL_MAP: Record<string, string> = {
@@ -34,7 +35,7 @@ export const GET: APIRoute = async ({ request }) => {
     db.from('customers')
       .select(isAdmin
         ? 'id, full_name, dob, email, telephone, emergency_contact, note, waiver_form, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_start_date, membership_end_date, created_at, registration_source'
-        : 'id, full_name, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_end_date')
+        : 'id, full_name, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_end_date, created_at, registration_source')
       .order('full_name')
       .range(from, to)
   );
@@ -42,6 +43,18 @@ export const GET: APIRoute = async ({ request }) => {
   if (error) return serverError(error.message);
 
   const total = data.length;
+  const today = gymToday();
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  const registrations = data.flatMap((r: { id: string; created_at?: string | null; registration_source?: string | null }) => {
+    const created = Date.parse(r.created_at ?? '');
+    return r.registration_source === 'self' && Number.isFinite(created) && formatter.format(new Date(created)) === today
+      ? [{ id: r.id, created }]
+      : [];
+  });
+  registrations.sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
+  const registrationOrder = new Map(registrations.map((r, index) => [r.id, index]));
 
   // Referral codes live in their own table — a customer may hold several.
   // A missing table (migration not run yet) degrades to "no codes" rather
@@ -75,6 +88,7 @@ export const GET: APIRoute = async ({ request }) => {
   const rows = data.map((r: any) => {
     const checkinRow = {
       _id:                  r.id,
+      _new_registration_order: registrationOrder.get(r.id) ?? null,
       'Full Name':          r.full_name,
       'Punch Card':         r.is_punch_card_holder ? 'Yes' : 'No',
       'Punches':            r.punches_remaining ?? 0,
