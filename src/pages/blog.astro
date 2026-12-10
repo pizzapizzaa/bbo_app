@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout-landing-page.astro';
 
 <Layout title="Blog | Boulder Box Vietnam">
   <section id="blog" class="blog-section">
-    <div class="section-container" style="padding: 0 64px;">
+    <div class="section-container blog-page-container">
       <h2 class="blog-title">Blog</h2>
       <p class="blog-subtitle">Latest insights and stories from the Boulder Box community</p>
       <div class="blog-grid">
@@ -179,3 +179,20 @@ import Layout from '../layouts/Layout-landing-page.astro';
     </div>
   </section>
 </Layout>
+
+<style>
+  .blog-page-container {
+    padding: 0 64px;
+  }
+
+  @media (max-width: 768px) {
+    .blog-section {
+      padding-top: 48px;
+      padding-bottom: 48px;
+    }
+
+    .blog-page-container {
+      padding: 0;
+    }
+  }
+</style>
