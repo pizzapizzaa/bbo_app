@@ -463,6 +463,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
       <div class="flex items-end gap-2">
         <button type="submit" class="bg-orange-500 text-white rounded-lg px-4 py-2">Save</button>
         <button type="button" onclick="resetRosterForm()" class="border rounded-lg px-4 py-2">New</button>
+        <button type="button" id="roster-delete" onclick="deleteRoster()" class="hidden border border-red-300 text-red-600 rounded-lg px-4 py-2 hover:bg-red-50">Delete</button>
       </div>
     </form>
     <p class="text-xs text-gray-500 mt-2">For an existing person, leave rate and date blank to keep their rates unchanged.</p>
@@ -1034,6 +1035,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
         document.getElementById('roster-form').reset();
         document.getElementById('roster-id').value = '';
         document.getElementById('roster-error').textContent = '';
+        document.getElementById('roster-delete').classList.add('hidden');
       }
 
       function editRoster(id) {
@@ -1043,7 +1045,30 @@ import MainLayout from '../../layouts/MainLayout.astro';
         document.getElementById('roster-id').value = id;
         document.getElementById('roster-name').value = person.name;
         document.getElementById('roster-active').value = String(person.active);
+        document.getElementById('roster-delete').classList.remove('hidden');
         document.getElementById('roster-name').focus();
+      }
+
+      function deleteRoster() {
+        var id = document.getElementById('roster-id').value;
+        var person = partTimerRoster.find(function (p) { return p.id === id; });
+        if (!person) {
+          document.getElementById('roster-error').textContent = 'Part-timer not found. Reload the roster and try again.';
+          return;
+        }
+        if (!confirm('Permanently delete ' + person.name + ' and all their hourly rates? Past shifts will remain, but historical payroll reports will be affected. This cannot be undone.')) return;
+        var button = document.getElementById('roster-delete');
+        button.disabled = true;
+        document.getElementById('roster-error').textContent = '';
+        apiFetch('/api/part-timers/' + encodeURIComponent(id), { method: 'DELETE' })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (data.error) throw new Error(data.error);
+            if (document.getElementById('roster-id').value === id) resetRosterForm();
+            return loadRoster();
+          })
+          .catch(function (err) { document.getElementById('roster-error').textContent = err.message; })
+          .finally(function () { button.disabled = false; });
       }
 
       document.getElementById('roster-form').addEventListener('submit', function (event) {

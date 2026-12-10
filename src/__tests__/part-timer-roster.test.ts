@@ -10,6 +10,7 @@ vi.mock('../lib/part-timers', () => ({ fetchPartTimers: fetchRoster, fetchPartTi
 import { signToken } from '../lib/auth';
 import { GET } from '../pages/api/part-timers/index';
 import { POST } from '../pages/api/part-timers/save';
+import { DELETE } from '../pages/api/part-timers/[id]';
 
 const id = '00000000-0000-4000-8000-000000000009';
 const roster = [{ id, name: 'Example Worker', aliases: [], active: true }];
@@ -73,5 +74,21 @@ describe('part-timer roster API', () => {
     expect((await POST({ request: request(admin, body) } as any)).status).toBe(409);
     fetchRoster.mockRejectedValueOnce(new Error('database unavailable'));
     expect((await GET({ request: request(admin) } as any)).status).toBe(500);
+  });
+
+  it('only lets admins delete a valid roster entry', async () => {
+    expect((await DELETE({ request: request(null), params: { id } } as any)).status).toBe(401);
+    expect((await DELETE({ request: request(staff), params: { id } } as any)).status).toBe(403);
+    expect((await DELETE({ request: request(admin), params: { id: 'invalid' } } as any)).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+    expect((await DELETE({ request: request(admin), params: { id } } as any)).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('delete_part_timer', { p_id: id });
+  });
+
+  it('reports missing roster entries and database failures when deleting', async () => {
+    rpc.mockResolvedValueOnce({ error: { code: 'P0002', message: 'not found' } })
+      .mockResolvedValueOnce({ error: { code: 'other', message: 'database unavailable' } });
+    expect((await DELETE({ request: request(admin), params: { id } } as any)).status).toBe(404);
+    expect((await DELETE({ request: request(admin), params: { id } } as any)).status).toBe(500);
   });
 });
