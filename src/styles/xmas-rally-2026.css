@@ -28,7 +28,7 @@
 .rally-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .rally-group {
   min-width: 0; padding: 1rem; border: 2px solid rgba(31,53,37,.55); border-radius: .5rem;
-  background: rgba(251,248,241,.3);
+  background: rgba(251,248,241,.94);
 }
 .rally-group__heading { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 0 0 1rem; }
 .rally-group__heading .tape { font-size: 1.15rem; }
