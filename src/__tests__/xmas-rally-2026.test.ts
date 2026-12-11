@@ -11,6 +11,7 @@ vi.mock('../lib/auth', async (original) => ({
 
 import { GET as publicBoard } from '../pages/api/public/xmas-rally-2026';
 import { GET as participants, POST, DELETE } from '../pages/api/xmas-rally-2026';
+import { GET as oldRallyUrl } from '../pages/xmas-rally-2026';
 
 const A = 'aaaa0000-0000-0000-0000-000000000001';
 const B = 'bbbb0000-0000-0000-0000-000000000002';
@@ -30,6 +31,12 @@ beforeEach(() => {
 });
 
 describe('Xmas Rally public leaderboard', () => {
+  it('redirects the old leaderboard URL and preserves TV mode', async () => {
+    const response = await oldRallyUrl({ url: new URL('http://localhost/xmas-rally-2026?board') } as any);
+    expect(response.status).toBe(308);
+    expect(response.headers.get('Location')).toBe('/xmas26?board');
+  });
+
   it('counts only registered climbers, within the Vietnam-time event window, in separate divisions', async () => {
     const registrations = [
       { customer_id: A, category: 'beginner', division: 'female' },
