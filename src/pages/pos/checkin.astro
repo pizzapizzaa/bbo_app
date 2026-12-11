@@ -647,7 +647,7 @@ const PRICING_DATA = {
     var customerLoadPromise = null;
     function buildCustomerDatalist() {
       if (customerLoadPromise) return customerLoadPromise;
-      customerLoadPromise = apiFetch('/api/customers', { cache: 'no-store' })
+      customerLoadPromise = apiFetch('/api/customers?view=checkin', { cache: 'no-store' })
         .then(function (res) {
           if (!res.ok) throw new Error('Could not load customers.');
           return res.json();
@@ -1672,10 +1672,7 @@ const PRICING_DATA = {
           document.getElementById('view-to').value   = dateStr;
           document.getElementById('table-date-label').textContent = formatDateLabel(dateStr);
           loadCheckinsForRange(dateStr, dateStr);
-          // Refresh punch card dropdown counts if a punch was used. An edit may
-          // also have handed one back to a holder it no longer names, so it
-          // always re-reads them.
-          if (punchHolderId || ptPunchHolderId || editingId) buildCustomerDatalist();
+          buildCustomerDatalist();
           if (editingId) exitEditMode(); else resetFormFields();
           // Quote the server's figure, not the box's — they are the same in the
           // ordinary case, and when they are not it is the server's that was banked.

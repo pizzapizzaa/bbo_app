@@ -35,7 +35,7 @@ describe('customer registration metadata', () => {
       { id: 'new', full_name: 'New Climber', created_at: '2026-10-12T03:00:00Z', registration_source: 'self' },
       { id: 'old', full_name: 'Existing Climber' },
     ] : [], error: null }));
-    const response = await getCustomers({} as any);
+    const response = await getCustomers({ request: new Request('http://localhost/api/customers') } as any);
     const data = await response.json();
     expect(data.rows[0]).toMatchObject({ _created_at: '2026-10-12T03:00:00Z', _registration_source: 'self' });
     expect(data.rows[1]).toMatchObject({ _created_at: '', _registration_source: 'unknown' });
@@ -66,11 +66,33 @@ describe('customer registration metadata', () => {
       _membership_type: 'Monthly',
       _membership_end_date: '2027-01-01',
     });
+
     expect(data.rows[0]).not.toHaveProperty('Email');
     expect(data.rows[0]).not.toHaveProperty('Telephone no');
     expect(data.rows[0]).not.toHaveProperty('Emergency contact');
     expect(data.rows[0]).not.toHaveProperty('Note');
     expect(data.rows[0]).not.toHaveProperty('Waiver form (old)');
+  });
+
+  it('uses the limited customer view for admin check-in without changing admin access', async () => {
+    mockAuthFromRequest.mockResolvedValue({ username: 'admin', role: 'admin' });
+    const customerQuery = makeBuilder({ data: [{ id: 'a', full_name: 'Alice', punches_remaining: 2 }], error: null });
+    mockFrom.mockImplementation((table: string) => table === 'customers' ? customerQuery : makeBuilder({ data: [], error: null }));
+    const response = await getCustomers({ request: new Request('http://localhost/api/customers?view=checkin') } as any);
+    const { rows } = await response.json();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(rows[0]).toMatchObject({ 'Full Name': 'Alice', _punches_remaining: 2 });
+    expect(rows[0]).not.toHaveProperty('Email');
+    expect(customerQuery.select.mock.calls[0][0]).not.toContain('email');
+    expect(mockFrom.mock.calls.map(([table]) => table)).not.toContain('referral_codes');
+  });
+
+  it('requires authentication for the lightweight check-in view', async () => {
+    mockAuthFromRequest.mockResolvedValue(null);
+    const response = await getCustomers({ request: new Request('http://localhost/api/customers?view=checkin') } as any);
+    expect(response.status).toBe(401);
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 
   it('tags staff-created customers even if the input claims self-registration', async () => {

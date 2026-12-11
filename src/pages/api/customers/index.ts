@@ -21,7 +21,7 @@ const COL_MAP: Record<string, string> = {
 // DB column → display header (inverse map)
 const DISPLAY_HEADERS = ['Full Name', 'DOB', 'Email', 'Telephone no', 'Emergency contact', 'Note', 'Waiver form (old)', 'Punches', 'PT Punches', 'Membership', 'Member Until', 'Referral Codes'];
 
-/** GET /api/customers — admins receive full records; staff receive check-in fields only. */
+/** GET /api/customers — admins receive full records unless requesting view=checkin. */
 export const GET: APIRoute = async ({ request }) => {
   try {
   const auth = await authFromRequest(request);
@@ -29,11 +29,11 @@ export const GET: APIRoute = async ({ request }) => {
     status: 401,
     headers: { 'Content-Type': 'application/json' },
   });
-  const isAdmin = auth.role === 'admin';
+  const includeAdminFields = auth.role === 'admin' && new URL(request.url).searchParams.get('view') !== 'checkin';
 
   const { data, error } = await fetchAllPages((from, to) =>
     db.from('customers')
-      .select(isAdmin
+      .select(includeAdminFields
         ? 'id, full_name, dob, email, telephone, emergency_contact, note, waiver_form, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_start_date, membership_end_date, created_at, registration_source'
         : 'id, full_name, is_punch_card_holder, punches_remaining, pt_punches_remaining, membership_type, membership_end_date, created_at, registration_source')
       .order('full_name')
@@ -60,7 +60,7 @@ export const GET: APIRoute = async ({ request }) => {
   // A missing table (migration not run yet) degrades to "no codes" rather
   // than breaking the whole customer list.
   const codesByOwner = new Map<string, any[]>();
-  if (isAdmin) {
+  if (includeAdminFields) {
     const codesResult = await withRentalPctFallback((columns) =>
       fetchAllPages((from, to) =>
         db.from('referral_codes')
@@ -101,7 +101,7 @@ export const GET: APIRoute = async ({ request }) => {
       _membership_type:      r.membership_type ?? '',
       _membership_end_date:  r.membership_end_date ?? '',
     };
-    if (!isAdmin) return checkinRow;
+    if (!includeAdminFields) return checkinRow;
     return {
       ...checkinRow,
       _created_at:          r.created_at ?? '',

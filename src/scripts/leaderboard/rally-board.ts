@@ -87,7 +87,7 @@ async function loadRankings() {
     if (!validRankings(data.rankings)) throw new Error('Invalid rally rankings response.');
     render(data.rankings);
     hasData = true;
-    status.textContent = `Live · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    status.textContent = `Live · checked ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   } catch (error) {
     console.error('Unable to load Xmas Rally rankings:', error);
     if (hasData) note.hidden = false;

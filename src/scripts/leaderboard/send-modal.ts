@@ -356,7 +356,7 @@ submitBtn.addEventListener('click', async () => {
 function showSent(data) {
   document.getElementById('celebrate-msg').textContent =
     `${data.sends_count} send${data.sends_count !== 1 ? 's' : ''} on ${state.selectedWall} for ` +
-    `"${state.nickname}", signed off by ${data.signed_by}.`;
+    `"${state.nickname}", signed off by ${data.signed_by}. Rankings may take up to 2 minutes to update.`;
   setStep(4);
 
   // Restart the stamp, count the points up, and throw some chalk

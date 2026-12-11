@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBuilder } from './_utils';
 
 const mockFrom = vi.hoisted(() => vi.fn());
+const mockRpc = vi.hoisted(() => vi.fn());
 const mockAuth = vi.hoisted(() => vi.fn());
-vi.mock('../lib/db', () => ({ db: { from: mockFrom } }));
+vi.mock('../lib/db', () => ({ db: { from: mockFrom, rpc: mockRpc } }));
 vi.mock('../lib/auth', async (original) => ({
   ...await original<typeof import('../lib/auth')>(),
   authFromRequest: mockAuth,
@@ -26,6 +27,8 @@ const request = (method: string, body?: unknown) => ({
 
 beforeEach(() => {
   mockFrom.mockReset();
+  mockRpc.mockReset();
+  mockRpc.mockReturnValue(makeBuilder({ data: null, error: { code: 'PGRST202', message: 'function missing' } }));
   mockFrom.mockImplementation(() => makeBuilder());
   mockAuth.mockResolvedValue({ username: 'parttimer', role: 'staff' });
 });
@@ -75,7 +78,26 @@ describe('Xmas Rally public leaderboard', () => {
     expect(rankings.open.male).toEqual([{ rank: 1, nickname: 'Climber2', total: 50, sends: 1, signed: 1 }]);
     expect(rankings.open.female).toEqual([]);
     expect(JSON.stringify(rankings)).not.toContain(D);
-    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=120');
+  });
+
+  it('uses event-window database totals, including participants without sends', async () => {
+    mockRpc.mockReturnValue(makeBuilder({ data: [
+      { customer_id: A, total: 30, sends: 2, signed: 1 },
+    ], error: null }));
+    mockFrom.mockImplementation((table: string) => makeBuilder({ data: table === 'xmas_rally_2026_participants'
+      ? [{ customer_id: A, category: 'open', division: 'male' }, { customer_id: B, category: 'open', division: 'male' }]
+      : [{ customer_id: A, nickname: 'Alice' }, { customer_id: B, nickname: 'Bob' }], error: null }));
+    const response = await publicBoard({} as any);
+    const { rankings } = await response.json();
+    expect(rankings.open.male).toEqual([
+      { rank: 1, nickname: 'Alice', total: 30, sends: 2, signed: 1 },
+      { rank: 2, nickname: 'Bob', total: 0, sends: 0, signed: 0 },
+    ]);
+    expect(mockRpc).toHaveBeenCalledWith('leaderboard_send_totals', {
+      p_start: '2026-12-15T04:00:00.000Z', p_end: '2026-12-22T11:30:00.000Z',
+    });
+    expect(mockFrom).not.toHaveBeenCalledWith('leaderboard_sends');
   });
 
   it('reports database errors instead of showing an empty ranking', async () => {

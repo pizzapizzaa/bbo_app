@@ -9,6 +9,7 @@ import { getWallAvailability } from '../../../lib/wall-config';
 import { isKnownStaff } from '../../../lib/staff';
 import { fetchPartTimers } from '../../../lib/part-timers';
 import { fetchAllPages } from '../../../lib/paginate';
+import { fetchLeaderboardTotals, type LeaderboardTotal } from '../../../lib/leaderboard-totals';
 import { nicknameError } from '../../../lib/nickname';
 import {
   SIG_VERSION,
@@ -89,14 +90,13 @@ export const GET: APIRoute = async ({ url }) => {
       }
     }
 
-    return json({ customerFound: !!customer, existingNickname, nicknameError: nickError });
+    const response = json({ customerFound: !!customer, existingNickname, nicknameError: nickError });
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
   }
 
-  // Page through both tables: a single select stops at Supabase's 1000-row cap,
-  // which would silently drop sends from the totals once the season passes it.
   const [sendsResult, nicknamesResult] = await Promise.all([
-    fetchAllPages((from, to) =>
-      db.from('leaderboard_sends').select('customer_id, points, submission_id').order('id').range(from, to)),
+    fetchLeaderboardTotals(),
     fetchAllPages((from, to) =>
       db.from('leaderboard_nicknames').select('customer_id, nickname').order('customer_id').range(from, to)),
   ]);
@@ -119,15 +119,15 @@ export const GET: APIRoute = async ({ url }) => {
     string,
     { nickname: string; total: number; sends: number; signed: number }
   > = {};
-  for (const row of sendsResult.data ?? []) {
+  for (const row of sendsResult.data as LeaderboardTotal[]) {
     const nick = nicknameMap[row.customer_id];
     if (!nick) continue; // no nickname registered — skip
     if (!totals[row.customer_id]) {
       totals[row.customer_id] = { nickname: nick, total: 0, sends: 0, signed: 0 };
     }
-    totals[row.customer_id].total += row.points;
-    totals[row.customer_id].sends += 1;
-    if (row.submission_id) totals[row.customer_id].signed += 1;
+    totals[row.customer_id].total = row.total;
+    totals[row.customer_id].sends = row.sends;
+    totals[row.customer_id].signed = row.signed;
   }
 
   // Equal points share a rank (1, 2, 2, 4); names only order the display.
@@ -140,7 +140,10 @@ export const GET: APIRoute = async ({ url }) => {
     return { rank, ...entry };
   });
 
-  return json({ leaderboard });
+  const response = json({ leaderboard });
+  if (!url.search) response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
+  else response.headers.set('Cache-Control', 'no-store');
+  return response;
 };
 
 // ── POST /api/public/leaderboard ────────────────────────────────────────────

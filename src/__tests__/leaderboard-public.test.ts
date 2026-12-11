@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeBuilder } from './_utils';
 
 const mockFromFn = vi.hoisted(() => vi.fn());
+const mockRpcFn = vi.hoisted(() => vi.fn());
 const mockAuthFromRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('../lib/db', () => ({
-  db: { from: mockFromFn },
+  db: { from: mockFromFn, rpc: mockRpcFn },
 }));
 vi.mock('../lib/auth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../lib/auth')>(),
@@ -25,12 +26,29 @@ function get(query = '') {
 
 beforeEach(() => {
   mockFromFn.mockReset();
+  mockRpcFn.mockReset();
+  mockRpcFn.mockReturnValue(makeBuilder({ data: null, error: { code: 'PGRST202', message: 'function missing' } }));
   mockAuthFromRequest.mockResolvedValue({ username: 'parttimer', role: 'staff' });
   mockFromFn.mockImplementation(() => makeBuilder({ data: null, error: null }));
 });
 
 // ── Ranking ───────────────────────────────────────────────────────────────────
 describe('GET /api/public/leaderboard — ranking', () => {
+  it('uses database totals and caches only public ranking responses', async () => {
+    mockRpcFn.mockReturnValue(makeBuilder({ data: [
+      { customer_id: ALICE.id, total: 35, sends: 2, signed: 1 },
+    ], error: null }));
+    mockFromFn.mockReturnValue(makeBuilder({ data: [{ customer_id: ALICE.id, nickname: 'CrimpQueen' }], error: null }));
+    const response = await get();
+    expect(await response.json()).toEqual({ leaderboard: [
+      { rank: 1, nickname: 'CrimpQueen', total: 35, sends: 2, signed: 1 },
+    ] });
+    expect(mockRpcFn).toHaveBeenCalledWith('leaderboard_send_totals', { p_start: null, p_end: null });
+    expect(mockFromFn).not.toHaveBeenCalledWith('leaderboard_sends');
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=120');
+    expect((await get('?extra=1')).headers.get('Cache-Control')).toBe('no-store');
+  });
+
   it('pages past the 1000-row cap so every send is counted', async () => {
     const page1 = Array.from({ length: 1000 }, () => ({ customer_id: ALICE.id, points: 10, submission_id: 's' }));
     const page2 = Array.from({ length: 5 },    () => ({ customer_id: ALICE.id, points: 10, submission_id: null }));
@@ -74,6 +92,14 @@ describe('GET /api/public/leaderboard — ranking', () => {
     const res = await get();
     expect(res.status).toBe(500);
   });
+
+  it('does not mask aggregation errors with a fallback', async () => {
+    mockRpcFn.mockReturnValue(makeBuilder({ data: null, error: { code: '42501', message: 'permission denied' } }));
+    const response = await get();
+    expect(response.status).toBe(500);
+    expect(response.headers.get('Cache-Control')).toBeNull();
+    expect(mockFromFn).not.toHaveBeenCalledWith('leaderboard_sends');
+  });
 });
 
 // ── Step-1 lookup ─────────────────────────────────────────────────────────────
@@ -98,7 +124,9 @@ describe('GET /api/public/leaderboard?lookup=…', () => {
 
   it('finds the customer and their current nickname', async () => {
     mockLookup({ customer: ALICE, own: 'CrimpQueen' });
-    const body = await (await get('?lookup=alice%20nguyen')).json();
+    const response = await get('?lookup=alice%20nguyen');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    const body = await response.json();
     expect(body).toEqual({ customerFound: true, existingNickname: 'CrimpQueen', nicknameError: null });
     expect(body.leaderboard).toBeUndefined();
   });

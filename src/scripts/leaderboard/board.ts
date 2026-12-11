@@ -35,7 +35,7 @@ export async function loadLeaderboard() {
     if (!res.ok) throw new Error(data.error ?? 'Failed to load');
     render(data.leaderboard ?? []);
     hasData = true;
-    if (statusEl) statusEl.textContent = `Live · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    if (statusEl) statusEl.textContent = `Live · checked ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   } catch {
     // Keep what is already on screen (a TV should never flip to an error);
     // only say so when there is nothing to show yet.

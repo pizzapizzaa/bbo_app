@@ -1,3 +1,5 @@
+import type { LeaderboardTotal } from './leaderboard-totals';
+
 export const RALLY_START = '2026-12-15T04:00:00.000Z';
 export const RALLY_CUTOFF = '2026-12-22T11:30:00.000Z';
 
@@ -10,12 +12,6 @@ export interface RallyParticipant {
   customer_id: string;
   category: RallyCategory;
   division: RallyDivision;
-}
-
-interface RallySend {
-  customer_id: string;
-  points: number;
-  submission_id: string | null;
 }
 
 interface RallyNickname {
@@ -33,7 +29,7 @@ export interface RallyEntry {
 
 export function rallyRankings(
   participants: RallyParticipant[],
-  sends: RallySend[],
+  sends: LeaderboardTotal[],
   nicknames: RallyNickname[],
 ): Record<RallyCategory, Record<RallyDivision, RallyEntry[]>> {
   const rankings: Record<RallyCategory, Record<RallyDivision, RallyEntry[]>> = {
@@ -53,9 +49,9 @@ export function rallyRankings(
   for (const send of sends) {
     const entry = entries.get(send.customer_id);
     if (!entry) continue;
-    entry.total += send.points;
-    entry.sends++;
-    if (send.submission_id) entry.signed++;
+    entry.total += send.total;
+    entry.sends += send.sends;
+    entry.signed += send.signed;
   }
   for (const category of RALLY_CATEGORIES) {
     for (const division of RALLY_DIVISIONS) {

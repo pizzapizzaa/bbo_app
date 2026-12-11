@@ -529,6 +529,16 @@ function initMultiCheckin() {
 			if (message && !firstInvalid) firstInvalid = card;
 		}
 		if (firstInvalid) { firstInvalid.root.scrollIntoView({ block: 'center', behavior: 'smooth' }); firstInvalid.fields.querySelector<HTMLElement>('select, input')?.focus(); return; }
+		if (pending.some((card) => ['Punch Card', 'PT Punch'].includes(value(card, 'f-payment')))) {
+			busy = true;
+			fields.disabled = true;
+			summary();
+			const refreshed = await api.buildCustomerDatalist();
+			busy = false;
+			fields.disabled = false;
+			summary();
+			if (!refreshed) { error.textContent = 'Could not refresh punch balances. Please try again.'; error.classList.remove('hidden'); return; }
+		}
 		const demandError = punchDemandError(pending.map(payload), customers);
 		if (demandError) { error.textContent = demandError; error.classList.remove('hidden'); return; }
 		busy = true;

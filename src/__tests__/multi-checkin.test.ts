@@ -92,13 +92,13 @@ describe('automatic customer refresh', () => {
     vi.useRealTimers();
   });
 
-  it('refreshes every 15 seconds but pauses requests while hidden', async () => {
+  it('refreshes every minute but pauses requests while hidden', async () => {
     const fetchCustomers = vi.fn(async () => true);
     stop = startCustomerRefresh(fetchCustomers).stop;
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchCustomers).toHaveBeenCalledTimes(1);
     visibility.visibilityState = 'hidden';
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchCustomers).toHaveBeenCalledTimes(1);
     visibility.visibilityState = 'visible';
     visibility.dispatchEvent(new Event('visibilitychange'));
@@ -114,7 +114,7 @@ describe('automatic customer refresh', () => {
     browser.dispatchEvent(new Event('focus'));
     await vi.advanceTimersByTimeAsync(0);
     void refresh.refreshIfStale();
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchCustomers).toHaveBeenCalledTimes(1);
     resolveRequest(true);
     await vi.advanceTimersByTimeAsync(0);
@@ -122,24 +122,26 @@ describe('automatic customer refresh', () => {
     expect(fetchCustomers).toHaveBeenCalledTimes(1);
   });
 
-  it('does not delay the next scheduled update after a focus refresh', async () => {
+  it('does not repeat a fresh focus refresh at the next timer', async () => {
     const fetchCustomers = vi.fn(async () => true);
     stop = startCustomerRefresh(fetchCustomers).stop;
     await vi.advanceTimersByTimeAsync(5_000);
     browser.dispatchEvent(new Event('focus'));
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchCustomers).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(fetchCustomers).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchCustomers).toHaveBeenCalledTimes(2);
   });
 
   it('retries failures automatically and stops when disposed', async () => {
     const fetchCustomers = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
     stop = startCustomerRefresh(fetchCustomers).stop;
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     expect(fetchCustomers).toHaveBeenCalledTimes(2);
     stop();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(120_000);
     expect(fetchCustomers).toHaveBeenCalledTimes(2);
   });
 });
