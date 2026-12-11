@@ -56,10 +56,6 @@ const GROUPS = [
             <p><strong>Winner reveal &amp; Xmas dinner:</strong> 22 December from 19:30</p>
             <a href="https://www.boulderbox.rocks/blog/xmas-rally-2026">Event details &amp; prizes →</a>
           </div>
-          <div class="cta-row">
-            <button type="button" class="btn-chalk" id="refresh-btn">↻ Refresh rankings</button>
-          </div>
-          <p class="board-note" id="board-note" hidden>Couldn't refresh — showing the last results.</p>
           <div class="stats" aria-label="Rally totals">
             <div class="stat"><span class="tape tape--yellow"><span class="stat__val" id="stat-climbers">—</span><span class="stat__lbl">Climbers</span></span></div>
             <div class="stat"><span class="tape tape--green"><span class="stat__val" id="stat-sends">—</span><span class="stat__lbl">Sends</span></span></div>
@@ -71,6 +67,10 @@ const GROUPS = [
 
       <section class="board" aria-label="Rally rankings">
         <p class="rally-caption">Registered climbers only. Points count for sends logged during the rally; staff verify each unique climb.</p>
+        <div class="cta-row rally-actions">
+          <button type="button" class="btn-chalk" id="refresh-btn">↻ Refresh rankings</button>
+        </div>
+        <p class="board-note" id="board-note" hidden>Couldn't refresh — showing the last results.</p>
         <div class="rally-grid">
           {GROUPS.map(group => (
             <section class="rally-group" data-category={group.category} data-division={group.division} aria-label={`${group.label} - ${group.gender}`}>

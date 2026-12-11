@@ -7,6 +7,7 @@
   box-shadow: 0 .4rem 1rem -.6rem rgba(70,30,10,.5);
 }
 .rally-details a { color: #9c1824; font-weight: 700; }
+.rally-details + .stats { margin-top: 1.25rem; }
 .rally-garland {
   position: absolute; z-index: 3; left: -2%; right: -2%; top: 0; height: 2rem;
   display: flex; justify-content: space-around; pointer-events: none;
@@ -25,6 +26,8 @@
 .rally-flakes span:nth-child(3) { left: 7%; top: 38rem; }
 .rally-flakes span:nth-child(4) { right: 7%; top: 48rem; }
 .rally-caption { max-width: 40rem; margin: 0 auto 1.5rem; text-align: center; color: #4b362a; font-size: .85rem; font-weight: 600; line-height: 1.5; }
+.rally-actions { margin: 0 0 1rem; }
+.rally-actions + .board-note { margin: 0 0 1rem; }
 .rally-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .rally-group {
   min-width: 0; padding: 1rem; border: 2px solid rgba(31,53,37,.55); border-radius: .5rem;
