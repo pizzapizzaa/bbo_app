@@ -1,0 +1,69 @@
+.rally-wall { --tape-red: #b51e2c; --tape-green: #17613e; }
+.rally-title .tape { font-size: clamp(2.6rem, 10vw, 5.5rem); --tape-color: #b51e2c; }
+.rally-details {
+  display: inline-block; margin-top: 1.15rem; padding: .85rem 1rem;
+  background: rgba(251,248,241,.92); border-left: .35rem solid #17613e;
+  border-radius: .2rem; color: #2e2824; font-size: .88rem; line-height: 1.7;
+  box-shadow: 0 .4rem 1rem -.6rem rgba(70,30,10,.5);
+}
+.rally-details a { color: #9c1824; font-weight: 700; }
+.rally-garland {
+  position: absolute; z-index: 3; left: -2%; right: -2%; top: 0; height: 2rem;
+  display: flex; justify-content: space-around; pointer-events: none;
+  border-top: .2rem solid #16563a;
+}
+.rally-garland span {
+  width: .65rem; height: .95rem; margin-top: .15rem; border-radius: 50%;
+  background: #e83c45; box-shadow: 0 0 .7rem #ffcf91;
+}
+.rally-garland span:nth-child(3n+2) { background: #ffda61; }
+.rally-garland span:nth-child(3n) { background: #58ca87; }
+.rally-flakes { position: absolute; inset: 3rem 0 auto; pointer-events: none; color: #fff8e9; opacity: .8; }
+.rally-flakes span { position: absolute; font-size: 2rem; text-shadow: 0 1px 5px #ad664b; }
+.rally-flakes span:nth-child(1) { left: 3%; top: 4rem; }
+.rally-flakes span:nth-child(2) { right: 4%; top: 10rem; font-size: 3rem; }
+.rally-flakes span:nth-child(3) { left: 7%; top: 38rem; }
+.rally-flakes span:nth-child(4) { right: 7%; top: 48rem; }
+.rally-caption { max-width: 40rem; margin: 0 auto 1.5rem; text-align: center; color: #4b362a; font-size: .85rem; font-weight: 600; line-height: 1.5; }
+.rally-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.rally-group {
+  min-width: 0; padding: 1rem; border: 2px solid rgba(31,53,37,.55); border-radius: .5rem;
+  background: rgba(251,248,241,.3);
+}
+.rally-group__heading { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 0 0 1rem; }
+.rally-group__heading .tape { font-size: 1.15rem; }
+.rally-group__division {
+  padding: .2rem .55rem; background: #17613e; color: #fff; border-radius: .2rem;
+  font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; text-transform: uppercase;
+}
+.rally-group:nth-child(even) .rally-group__division { background: #b51e2c; }
+.rally-group__state { padding: .75rem 0; color: #4b362a; font-size: .9rem; font-weight: 600; }
+.rally-list { padding-left: 1.2rem; }
+.rally-list::before { left: .25rem; }
+.rally-list .row-pts { font-size: 1.45rem; }
+.rally-list .rank-tag { min-width: 2.4rem; }
+.board-mode .rally-wall .page { display: flex; flex-direction: column; padding: 0 1.5rem; }
+.board-mode .rally-wall .hero {
+  flex: 0 0 auto; width: 100%; grid-template-columns: minmax(0, 1fr) 8rem;
+  padding: .6rem 0 .4rem; gap: .5rem;
+}
+.board-mode .rally-wall .hero__stage { height: 8rem; }
+.board-mode .rally-title { margin: .2rem 0; }
+.board-mode .rally-title .tape { font-size: clamp(2.3rem, 3vw, 3.5rem); }
+.board-mode .rally-details { margin-top: .2rem; padding: .35rem .65rem; font-size: .7rem; line-height: 1.35; }
+.board-mode .rally-wall .stats { position: absolute; right: 9rem; bottom: .6rem; margin: 0; }
+.board-mode .rally-wall .board { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; width: 100%; padding: .35rem 0 1rem; }
+.board-mode .rally-caption { display: none; }
+.board-mode .rally-grid { flex: 1; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.board-mode .rally-group { display: flex; flex-direction: column; min-height: 0; padding: .6rem; }
+.board-mode .rally-group__heading { margin-bottom: .5rem; }
+.board-mode .rally-group__heading .tape, .board-mode .rally-group__division { font-size: .95rem; }
+.board-mode .rally-list-wrap { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.board-mode .rally-list-wrap::-webkit-scrollbar { display: none; }
+.board-mode .rally-list .route-row { gap: .35rem; padding: .4rem; }
+.board-mode .rally-list .row-name { font-size: 1.05rem; }
+.board-mode .rally-list .row-pts { font-size: 1.15rem; }
+@media (max-width: 500px) {
+  .rally-grid { grid-template-columns: 1fr; }
+  .rally-title .tape { font-size: clamp(2.2rem, 10.5vw, 3.3rem); }
+}

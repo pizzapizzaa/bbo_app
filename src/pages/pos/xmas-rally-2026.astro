@@ -1,0 +1,173 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+---
+
+<MainLayout title="Xmas Rally '26 Participants" activePage="xmas-rally-2026">
+  <div class="mx-auto max-w-4xl space-y-6">
+    <div>
+      <h2 class="text-xl font-semibold text-gray-900">Rally registration</h2>
+      <p class="mt-1 text-sm text-gray-600">Register climbers and assign their prize category and division. To correct an entry, select the same climber and save the new division.</p>
+      <p class="mt-1 text-sm text-gray-600">Staff must verify each climb is unique when logging sends. A climber appears publicly once they have a leaderboard nickname.</p>
+      <a href="/xmas-rally-2026" class="mt-2 inline-block text-sm font-semibold text-orange-700 underline">View public leaderboard →</a>
+    </div>
+
+    <form id="rally-form" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h3 class="font-semibold text-gray-900">Add or update a participant</h3>
+      <label class="block text-sm font-medium text-gray-700">Search customers
+        <input id="customer-search" type="search" placeholder="Type a name to filter the list"
+          class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+      </label>
+      <label class="block text-sm font-medium text-gray-700">Customer
+        <select id="customer" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
+          <option value="">Loading customers…</option>
+        </select>
+      </label>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="block text-sm font-medium text-gray-700">Category
+          <select id="category" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
+            <option value="">Select category</option>
+            <option value="beginner">Beginner to Intermediate</option>
+            <option value="open">Intermediate to Open</option>
+          </select>
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Division
+          <select id="division" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
+            <option value="">Select division</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </label>
+      </div>
+      <button id="save-participant" type="submit" class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">Save participant</button>
+    </form>
+
+    <p id="rally-status" class="hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></p>
+    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h3 class="mb-3 font-semibold text-gray-900">Registered participants</h3>
+      <div id="participants" class="space-y-2" aria-live="polite">Loading participants…</div>
+    </section>
+  </div>
+</MainLayout>
+
+<script>
+  type Customer = { _id: string; 'Full Name': string };
+  type Participant = { customer_id: string; category: string; division: string; customers: { full_name: string } };
+  const form = document.querySelector<HTMLFormElement>('#rally-form')!;
+  const search = document.querySelector<HTMLInputElement>('#customer-search')!;
+  const customer = document.querySelector<HTMLSelectElement>('#customer')!;
+  const category = document.querySelector<HTMLSelectElement>('#category')!;
+  const division = document.querySelector<HTMLSelectElement>('#division')!;
+  const save = document.querySelector<HTMLButtonElement>('#save-participant')!;
+  const list = document.querySelector<HTMLDivElement>('#participants')!;
+  const status = document.querySelector<HTMLParagraphElement>('#rally-status')!;
+  let customers: Customer[] = [];
+
+  function showStatus(message: string, error = false) {
+    status.textContent = message;
+    status.className = `rounded-lg border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-800'}`;
+  }
+
+  async function api(url: string, method = 'GET', body?: object) {
+    const response = await fetch(url, {
+      method,
+      headers: { 'Authorization': `Bearer ${localStorage.getItem('bbo_token') || ''}`, 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  }
+
+  function renderCustomers(selected = '') {
+    const term = search.value.trim().toLowerCase();
+    customer.replaceChildren(new Option('Select a customer', ''));
+    for (const row of customers) {
+      if (row['Full Name'].toLowerCase().includes(term) || row._id === selected) {
+        customer.add(new Option(row['Full Name'], row._id));
+      }
+    }
+    customer.value = selected;
+  }
+
+  async function loadParticipants() {
+    const { participants } = await api('/api/xmas-rally-2026') as { participants: Participant[] };
+    list.replaceChildren();
+    if (!participants.length) {
+      list.textContent = 'No participants registered yet.';
+      return;
+    }
+    participants.sort((a, b) => a.customers.full_name.localeCompare(b.customers.full_name));
+    for (const person of participants) {
+      const row = document.createElement('div');
+      row.className = 'flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-100 p-3';
+      const description = document.createElement('p');
+      description.className = 'text-sm text-gray-700';
+      const name = document.createElement('strong');
+      name.textContent = person.customers.full_name;
+      description.append(name, ` — ${person.category === 'beginner' ? 'Beginner to Intermediate' : 'Intermediate to Open'} · ${person.division === 'female' ? 'Female' : 'Male'}`);
+      const actions = document.createElement('div');
+      actions.className = 'flex gap-3 text-sm font-semibold';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'text-orange-700 underline';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => {
+        search.value = '';
+        renderCustomers(person.customer_id);
+        category.value = person.category;
+        division.value = person.division;
+        customer.focus();
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'text-red-700 underline';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        if (!confirm(`Remove ${person.customers.full_name} from the rally? Their logged sends will not be deleted.`)) return;
+        remove.disabled = true;
+        try {
+          await api('/api/xmas-rally-2026', 'DELETE', { customer_id: person.customer_id });
+          await loadParticipants();
+          showStatus('Participant removed.');
+        } catch (error) {
+          showStatus(error instanceof Error ? error.message : 'Could not remove participant.', true);
+          remove.disabled = false;
+        }
+      });
+      actions.append(edit, remove);
+      row.append(description, actions);
+      list.append(row);
+    }
+  }
+
+  search.addEventListener('input', () => renderCustomers(customer.value));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = true;
+    try {
+      await api('/api/xmas-rally-2026', 'POST', { customer_id: customer.value, category: category.value, division: division.value });
+      await loadParticipants();
+      form.reset();
+      renderCustomers();
+      showStatus('Participant saved.');
+    } catch (error) {
+      showStatus(error instanceof Error ? error.message : 'Could not save participant.', true);
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  async function init() {
+    try {
+      const [data] = await Promise.all([api('/api/customers'), loadParticipants()]);
+      customers = data.rows;
+      renderCustomers();
+    } catch (error) {
+      list.textContent = 'Could not load registration data. Refresh the page to try again.';
+      customer.replaceChildren(new Option('Could not load customers', ''));
+      showStatus(error instanceof Error ? error.message : 'Could not load registration data.', true);
+    }
+  }
+  init();
+</script>

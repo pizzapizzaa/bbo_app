@@ -354,6 +354,14 @@ ALTER TABLE leaderboard_nicknames ENABLE ROW LEVEL SECURITY;
 ALTER TABLE leaderboard_sends     ENABLE ROW LEVEL SECURITY;
 -- No anon-key policies → service key only (reads proxied through /api/public/leaderboard).
 
+CREATE TABLE IF NOT EXISTS xmas_rally_2026_participants (
+  customer_id UUID PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE,
+  category TEXT NOT NULL CHECK (category IN ('beginner', 'open')),
+  division TEXT NOT NULL CHECK (division IN ('male', 'female')),
+  registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE xmas_rally_2026_participants ENABLE ROW LEVEL SECURITY;
+
 -- ══════════════════════════════════════════════════════════════════════════════
 -- Wall Route Configuration  (Leaderboard 2026) — SUPERSEDED by wall_resets
 -- No longer read by the app. Kept because migration-wall-resets.sql seeds each

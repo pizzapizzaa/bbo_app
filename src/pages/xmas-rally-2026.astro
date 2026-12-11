@@ -1,0 +1,99 @@
+---
+import WallDecor from '../components/leaderboard/WallDecor.astro';
+import ClimberDyno from '../components/leaderboard/ClimberDyno.astro';
+import '../styles/leaderboard.css';
+import '../styles/xmas-rally-2026.css';
+
+const LIGHTS = [14, 38, 62, 86];
+const GROUPS = [
+  { category: 'beginner', division: 'female', label: 'Beginner to Intermediate', gender: 'Female' },
+  { category: 'beginner', division: 'male', label: 'Beginner to Intermediate', gender: 'Male' },
+  { category: 'open', division: 'female', label: 'Intermediate to Open', gender: 'Female' },
+  { category: 'open', division: 'male', label: 'Intermediate to Open', gender: 'Male' },
+];
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Xmas Rally '26 Leaderboard · Boulder Box</title>
+  <meta name="description" content="Follow the Xmas Rally '26 leaderboard at Boulder Box, December 15–22, 2026." />
+  <meta name="theme-color" content="#141518" />
+  <link rel="icon" type="image/png" href="/assets/Favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script is:inline>
+    if (new URLSearchParams(location.search).has('board')) document.documentElement.classList.add('board-mode');
+  </script>
+</head>
+<body data-leaderboard="xmas-rally-2026">
+  <header class="ceiling">
+    <a href="/" aria-label="Boulder Box home">
+      <img class="ceiling__logo" src="/assets/bobo_logo_rectangle.png" alt="Boulder Box" width="1220" height="320" />
+    </a>
+    <span class="ceiling__status" id="board-status">Live</span>
+    {LIGHTS.map(x => <span class="track-light" style={`left:${x}%`} aria-hidden="true"></span>)}
+  </header>
+
+  <div class="wall rally-wall" id="wall">
+    {LIGHTS.map(x => <span class="light-cone" style={`left:${x}%`} aria-hidden="true"></span>)}
+    <WallDecor />
+    <div class="rally-garland" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="rally-flakes" aria-hidden="true"><span>✦</span><span>❄</span><span>✦</span><span>❄</span></div>
+
+    <main class="page">
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero__copy">
+          <p class="kicker"><span class="tape tape--dark">Boulder Box · 15–22 Dec 2026</span></p>
+          <h1 class="title rally-title" id="page-title"><span class="tape">Xmas Rally '26</span></h1>
+          <p class="tagline">Climb, send, and celebrate.</p>
+          <div class="rally-details">
+            <p><strong>Rally:</strong> 15 December, 11:00 – 22 December, 18:30</p>
+            <p><strong>Points cutoff:</strong> 22 December at 18:30 · Vietnam time</p>
+            <p><strong>Winner reveal &amp; Xmas dinner:</strong> 22 December from 19:30</p>
+            <a href="https://www.boulderbox.rocks/blog/xmas-rally-2026">Event details &amp; prizes →</a>
+          </div>
+          <div class="cta-row">
+            <button type="button" class="btn-chalk" id="refresh-btn">↻ Refresh rankings</button>
+          </div>
+          <p class="board-note" id="board-note" hidden>Couldn't refresh — showing the last results.</p>
+          <div class="stats" aria-label="Rally totals">
+            <div class="stat"><span class="tape tape--yellow"><span class="stat__val" id="stat-climbers">—</span><span class="stat__lbl">Climbers</span></span></div>
+            <div class="stat"><span class="tape tape--green"><span class="stat__val" id="stat-sends">—</span><span class="stat__lbl">Sends</span></span></div>
+            <div class="stat"><span class="tape"><span class="stat__val" id="stat-pts">—</span><span class="stat__lbl">Points</span></span></div>
+          </div>
+        </div>
+        <div class="hero__stage"><ClimberDyno /></div>
+      </section>
+
+      <section class="board" aria-label="Rally rankings">
+        <p class="rally-caption">Registered climbers only. Points count for sends logged during the rally; staff verify each unique climb.</p>
+        <div class="rally-grid">
+          {GROUPS.map(group => (
+            <section class="rally-group" data-category={group.category} data-division={group.division} aria-label={`${group.label} - ${group.gender}`}>
+              <h2 class="rally-group__heading">
+                <span class="tape tape--black">{group.label}</span>
+                <span class="rally-group__division">{group.gender}</span>
+              </h2>
+              <p class="rally-group__state" aria-live="polite">Loading rankings…</p>
+              <div class="rally-list-wrap"><ol class="route rally-list"></ol></div>
+            </section>
+          ))}
+        </div>
+      </section>
+    </main>
+    <footer class="mat">&copy; Boulderbox.rocks 2026 · <a href="https://www.boulderbox.rocks/blog/xmas-rally-2026">Xmas Rally '26</a></footer>
+  </div>
+  <script>
+    import { boardMode } from '../scripts/leaderboard/rally-board';
+    import { startClimber } from '../scripts/leaderboard/climber';
+    import { initWallFx } from '../scripts/leaderboard/wall-fx';
+    const stage = document.querySelector<HTMLElement>('[data-climber-stage]');
+    if (stage) startClimber(stage, { every: boardMode ? 20 : undefined });
+    initWallFx(document.getElementById('wall')!, { parallax: !boardMode });
+  </script>
+</body>
+</html>
