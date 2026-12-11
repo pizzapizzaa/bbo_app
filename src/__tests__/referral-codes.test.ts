@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { makeBuilder } from './_utils';
 
 // ── Mock src/lib/db before importing the handlers ─────────────────────────────
@@ -64,6 +66,38 @@ function mockTables(opts: {
 beforeEach(() => {
   mockFromFn.mockReset();
   mockFromFn.mockImplementation(() => makeBuilder({ data: null, error: null }));
+});
+
+describe('Promo Codes page initialization', () => {
+  it('loads codes after the layout has installed the authenticated fetch helper', async () => {
+    const source = readFileSync(new URL('../pages/pos/promo-codes.astro', import.meta.url), 'utf8');
+    const script = source.match(/<script is:inline>([\s\S]*?)<\/script>/)?.[1];
+    expect(script).toBeDefined();
+    const elements = new Map<string, { classList: { add: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }; textContent: string; innerHTML: string }>();
+    const element = (id: string) => {
+      if (!elements.has(id)) elements.set(id, { classList: { add: vi.fn(), remove: vi.fn() }, textContent: '', innerHTML: '' });
+      return elements.get(id)!;
+    };
+    const events = new EventTarget();
+    const document = {
+      addEventListener: events.addEventListener.bind(events),
+      getElementById: element,
+      querySelector: element,
+    };
+    const context: Record<string, unknown> = {
+      document,
+      $: { fn: { DataTable: { isDataTable: () => false } } },
+    };
+    runInNewContext(script!, context);
+
+    const apiFetch = vi.fn(async () => new Response(JSON.stringify({ codes: [] })));
+    context.apiFetch = apiFetch;
+    events.dispatchEvent(new Event('DOMContentLoaded'));
+    await vi.waitFor(() => expect(element('no-data-msg').classList.remove).toHaveBeenCalledWith('hidden'));
+    expect(apiFetch).toHaveBeenCalledOnce();
+    expect(apiFetch).toHaveBeenCalledWith('/api/referral-codes');
+    expect(element('stat-promo').textContent).toBe(0);
+  });
 });
 
 // ── POST /api/referral-codes ──────────────────────────────────────────────────

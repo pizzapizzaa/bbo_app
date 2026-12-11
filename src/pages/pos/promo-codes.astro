@@ -492,7 +492,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
         .catch(function (err) { showToast('Delete failed: ' + err.message, 'error'); });
     }
 
-    loadCodes();
+    document.addEventListener('DOMContentLoaded', loadCodes);
   </script>
 </div>
 </MainLayout>
