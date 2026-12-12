@@ -13,15 +13,13 @@ import MainLayout from '../../layouts/MainLayout.astro';
 
     <form id="rally-form" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <h3 class="font-semibold text-gray-900">Add or update a participant</h3>
-      <label class="block text-sm font-medium text-gray-700">Search customers
-        <input id="customer-search" type="search" placeholder="Type a name to filter the list"
+      <div id="customer-picker" class="relative">
+        <label for="customer-search" class="block text-sm font-medium text-gray-700">Customer</label>
+        <input id="customer-search" type="search" required autocomplete="off" placeholder="Search customer name..."
+          aria-expanded="false" aria-controls="customer-results" aria-autocomplete="list"
           class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500" />
-      </label>
-      <label class="block text-sm font-medium text-gray-700">Customer
-        <select id="customer" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
-          <option value="">Loading customers…</option>
-        </select>
-      </label>
+        <div id="customer-results" class="hidden absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl"></div>
+      </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="block text-sm font-medium text-gray-700">Category
           <select id="category" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
@@ -38,7 +36,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
           </select>
         </label>
       </div>
-      <button id="save-participant" type="submit" class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">Save participant</button>
+      <button id="save-participant" type="submit" disabled class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">Save participant</button>
     </form>
 
     <p id="rally-status" class="hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></p>
@@ -50,17 +48,35 @@ import MainLayout from '../../layouts/MainLayout.astro';
 </MainLayout>
 
 <script>
-  type Customer = { _id: string; 'Full Name': string };
+  import { customerGroups, type Customer } from '../../scripts/customers/groups';
+
   type Participant = { customer_id: string; category: string; division: string; customers: { full_name: string } };
   const form = document.querySelector<HTMLFormElement>('#rally-form')!;
   const search = document.querySelector<HTMLInputElement>('#customer-search')!;
-  const customer = document.querySelector<HTMLSelectElement>('#customer')!;
+  const picker = document.querySelector<HTMLDivElement>('#customer-picker')!;
+  const results = document.querySelector<HTMLDivElement>('#customer-results')!;
   const category = document.querySelector<HTMLSelectElement>('#category')!;
   const division = document.querySelector<HTMLSelectElement>('#division')!;
   const save = document.querySelector<HTMLButtonElement>('#save-participant')!;
   const list = document.querySelector<HTMLDivElement>('#participants')!;
   const status = document.querySelector<HTMLParagraphElement>('#rally-status')!;
   let customers: Customer[] = [];
+  let selectedCustomer = '';
+  let customersLoaded = false;
+  let loadFailed = false;
+  let visibleLimit = 50;
+
+  function closePicker() {
+    results.classList.add('hidden');
+    search.setAttribute('aria-expanded', 'false');
+  }
+
+  function selectCustomer(id: string, name: string) {
+    selectedCustomer = id;
+    search.value = name;
+    search.setCustomValidity('');
+    closePicker();
+  }
 
   function showStatus(message: string, error = false) {
     status.textContent = message;
@@ -78,15 +94,54 @@ import MainLayout from '../../layouts/MainLayout.astro';
     return data;
   }
 
-  function renderCustomers(selected = '') {
-    const term = search.value.trim().toLowerCase();
-    customer.replaceChildren(new Option('Select a customer', ''));
-    for (const row of customers) {
-      if (row['Full Name'].toLowerCase().includes(term) || row._id === selected) {
-        customer.add(new Option(row['Full Name'], row._id));
-      }
+  function renderCustomers() {
+    results.replaceChildren();
+    if (!customersLoaded) {
+      results.textContent = loadFailed ? 'Could not load customers. Refresh the page to try again.' : 'Loading customers...';
+      results.classList.add('p-3', 'text-sm', 'text-gray-500');
+      return;
     }
-    customer.value = selected;
+    results.classList.remove('p-3', 'text-sm', 'text-gray-500');
+    const groups = customerGroups(customers, selectedCustomer ? '' : search.value);
+    const matches = [...groups.newlyRegistered, ...groups.others];
+    let rendered = 0;
+    for (const [title, group] of [['Newly Registered Customers', groups.newlyRegistered], ['All Other Customers', groups.others]] as const) {
+      const visible = group.slice(0, Math.max(0, visibleLimit - rendered));
+      if (!visible.length) continue;
+      const heading = document.createElement('p');
+      heading.className = 'border-b border-gray-100 px-3 py-2 text-xs font-semibold text-orange-700';
+      heading.textContent = title;
+      results.append(heading);
+      for (const row of visible) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'block w-full px-3 py-3 text-left text-sm text-gray-700 hover:bg-gray-100 focus:bg-gray-100';
+        button.textContent = row['Full Name'];
+        button.addEventListener('click', () => { selectCustomer(row._id, row['Full Name']); search.focus(); closePicker(); });
+        results.append(button);
+      }
+      rendered += visible.length;
+    }
+    if (!matches.length) {
+      const empty = document.createElement('p');
+      empty.className = 'px-3 py-3 text-sm text-gray-500';
+      empty.textContent = 'No matching customers.';
+      results.append(empty);
+    }
+    if (rendered < matches.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'w-full px-3 py-3 text-left text-sm text-orange-700 hover:bg-gray-100';
+      more.textContent = `Show more customers (${matches.length - rendered} remaining)`;
+      more.addEventListener('click', () => { visibleLimit += 50; renderCustomers(); results.querySelectorAll<HTMLButtonElement>('button')[rendered]?.focus(); });
+      results.append(more);
+    }
+  }
+
+  function openPicker() {
+    renderCustomers();
+    results.classList.remove('hidden');
+    search.setAttribute('aria-expanded', 'true');
   }
 
   async function loadParticipants() {
@@ -112,11 +167,11 @@ import MainLayout from '../../layouts/MainLayout.astro';
       edit.className = 'text-orange-700 underline';
       edit.textContent = 'Edit';
       edit.addEventListener('click', () => {
-        search.value = '';
-        renderCustomers(person.customer_id);
+        selectCustomer(person.customer_id, person.customers.full_name);
         category.value = person.category;
         division.value = person.division;
-        customer.focus();
+        search.focus();
+        closePicker();
         form.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       const remove = document.createElement('button');
@@ -141,15 +196,46 @@ import MainLayout from '../../layouts/MainLayout.astro';
     }
   }
 
-  search.addEventListener('input', () => renderCustomers(customer.value));
+  search.setCustomValidity('Select a customer from the list.');
+  search.addEventListener('focus', openPicker);
+  search.addEventListener('click', () => { if (results.classList.contains('hidden')) openPicker(); });
+  search.addEventListener('input', () => {
+    selectedCustomer = '';
+    search.setCustomValidity('Select a customer from the list.');
+    visibleLimit = 50;
+    results.scrollTop = 0;
+    openPicker();
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { closePicker(); search.focus(); closePicker(); }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (results.classList.contains('hidden')) openPicker();
+      const choices = Array.from(results.querySelectorAll<HTMLButtonElement>('button'));
+      const index = choices.indexOf(document.activeElement as HTMLButtonElement);
+      choices[Math.max(0, Math.min(choices.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    }
+    if (event.key === 'Enter' && event.target === search && !results.classList.contains('hidden')) {
+      event.preventDefault();
+      results.querySelector<HTMLButtonElement>('button')?.click();
+    }
+  });
+  picker.addEventListener('focusout', event => {
+    if (!picker.contains(event.relatedTarget as Node | null)) closePicker();
+  });
+  document.addEventListener('click', event => {
+    if (!picker.contains(event.target as Node)) closePicker();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     save.disabled = true;
     try {
-      await api('/api/xmas-rally-2026', 'POST', { customer_id: customer.value, category: category.value, division: division.value });
+      await api('/api/xmas-rally-2026', 'POST', { customer_id: selectedCustomer, category: category.value, division: division.value });
       await loadParticipants();
       form.reset();
-      renderCustomers();
+      selectedCustomer = '';
+      search.setCustomValidity('Select a customer from the list.');
+      closePicker();
       showStatus('Participant saved.');
     } catch (error) {
       showStatus(error instanceof Error ? error.message : 'Could not save participant.', true);
@@ -162,10 +248,13 @@ import MainLayout from '../../layouts/MainLayout.astro';
     try {
       const [data] = await Promise.all([api('/api/customers'), loadParticipants()]);
       customers = data.rows;
-      renderCustomers();
+      customersLoaded = true;
+      save.disabled = false;
+      if (!results.classList.contains('hidden')) renderCustomers();
     } catch (error) {
+      loadFailed = true;
       list.textContent = 'Could not load registration data. Refresh the page to try again.';
-      customer.replaceChildren(new Option('Could not load customers', ''));
+      closePicker();
       showStatus(error instanceof Error ? error.message : 'Could not load registration data.', true);
     }
   }

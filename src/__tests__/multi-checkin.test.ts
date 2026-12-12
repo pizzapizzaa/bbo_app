@@ -61,6 +61,14 @@ describe('newly registered customer groups', () => {
     expect(matches.others.map((customer) => customer._id)).toEqual(['target']);
   });
 
+  it('matches Vietnamese names without accents across name words', () => {
+    const matches = customerGroups([
+      { _id: 'target', 'Full Name': 'Đặng Ánh' },
+      { _id: 'other', 'Full Name': 'Anh Nguyen' },
+    ], 'dang anh');
+    expect(matches.others.map((customer) => customer._id)).toEqual(['target']);
+  });
+
   it('searches customers beyond the initial 50 visible results', () => {
     const allCustomers: Customer[] = Array.from({ length: 75 }, (_, index) => ({
       _id: `customer-${index}`,
