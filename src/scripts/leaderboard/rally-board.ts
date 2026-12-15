@@ -64,7 +64,7 @@ function render(rankings: Rankings) {
     const state = group.querySelector<HTMLElement>('.rally-group__state')!;
     const list = group.querySelector<HTMLOListElement>('.rally-list')!;
     state.hidden = entries.length > 0;
-    state.textContent = 'No registered climbers with a leaderboard nickname yet.';
+    state.textContent = 'No registered climbers yet.';
     list.replaceChildren(...entries.map(renderEntry));
     climbers += entries.length;
     sends += entries.reduce((sum, entry) => sum + entry.sends, 0);
@@ -81,7 +81,7 @@ async function loadRankings() {
   refreshButton.disabled = true;
   note.hidden = true;
   try {
-    const response = await fetch('/api/public/xmas-rally-2026');
+    const response = await fetch('/api/public/xmas-rally-2026', { cache: 'no-store' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load the rankings.');
     if (!validRankings(data.rankings)) throw new Error('Invalid rally rankings response.');

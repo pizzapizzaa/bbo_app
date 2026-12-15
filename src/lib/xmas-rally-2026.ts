@@ -12,6 +12,7 @@ export interface RallyParticipant {
   customer_id: string;
   category: RallyCategory;
   division: RallyDivision;
+  customers?: { full_name: string } | null;
 }
 
 interface RallyNickname {
@@ -40,8 +41,9 @@ export function rallyRankings(
   const entries = new Map<string, RallyEntry>();
 
   for (const participant of participants) {
-    const nickname = names.get(participant.customer_id);
-    if (!nickname) continue;
+    const nickname = names.get(participant.customer_id)
+      || participant.customers?.full_name.trim().split(/\s+/)[0]
+      || 'Registered climber';
     const entry = { rank: 0, nickname, total: 0, sends: 0, signed: 0 };
     entries.set(participant.customer_id, entry);
     rankings[participant.category][participant.division].push(entry);
