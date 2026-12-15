@@ -17,9 +17,11 @@ let state = {
   nickname:     '',
   selectedWall: '',
   counts:       Object.fromEntries(GRADES.map(g => [g.grade, 0])),
+  countsByWall: {},
   availability: null,  // null = not loaded | Record<grade, {max,sent,remaining}>
 };
 let currentStep = 1;
+let availabilityRequest = 0;
 
 // ── DOM refs ─────────────────────────────────────────────────────────────
 const modal      = document.getElementById('modal');
@@ -35,10 +37,12 @@ wallPicker.addEventListener('change', async e => {
   const input = e.target.closest('input[name="wall"]');
   if (!input) return;
   state.selectedWall = input.value;
+  state.counts = state.countsByWall[input.value] ??= Object.fromEntries(GRADES.map(g => [g.grade, 0]));
   markSelectedWall();
   clearAlert();
   clearAvailability();
-  resetCounts();
+  GRADES.forEach(({ grade }) => syncCounter(grade));
+  updatePtsPreview();
   showRoutes(!!state.selectedWall);
   if (state.selectedWall && state.customerName) await fetchAvailability();
 });
@@ -46,9 +50,22 @@ wallPicker.addEventListener('change', async e => {
 /** Mirror the checked radio onto its tile (styling without relying on :has). */
 function markSelectedWall() {
   wallPicker.querySelectorAll('.wall-tile').forEach(tile => {
-    tile.classList.toggle('is-selected', tile.querySelector('input').checked);
+    const input = tile.querySelector('input');
+    tile.classList.toggle('is-selected', input.checked);
+    const counts = state.countsByWall[input.value];
+    const total = counts ? Object.values(counts).reduce((sum, count) => sum + count, 0) : 0;
+    tile.querySelector('.wall-tile__sends').textContent = total ? `${total} selected` : '';
   });
+  document.getElementById('btn-clear-wall').hidden = !state.selectedWall || !buildGradesPayload();
 }
+
+document.getElementById('btn-clear-wall').addEventListener('click', () => {
+  GRADES.forEach(({ grade }) => { state.counts[grade] = 0; syncCounter(grade); });
+  if (state.availability) applyAvailability();
+  markSelectedWall();
+  updatePtsPreview();
+  clearAlert();
+});
 
 /** The grade tags only make sense once a wall is picked — the send log and
  *  its per-grade limits are per wall. `message` replaces the prompt, e.g.
@@ -63,6 +80,7 @@ function showRoutes(show, message = WALL_PROMPT) {
 
 /** Zero every counter and its display. */
 function resetCounts() {
+  state.countsByWall = {};
   state.counts = Object.fromEntries(GRADES.map(g => [g.grade, 0]));
   GRADES.forEach(({ grade }) => {
     const el = document.getElementById(`count-${grade}`);
@@ -87,14 +105,16 @@ function clearAvailability() {
 
 async function fetchAvailability() {
   const wall = state.selectedWall;
+  const customer = state.customerName;
+  const request = ++availabilityRequest;
   gradeGrid.classList.add('grade-grid-loading');
   try {
-    const params = new URLSearchParams({ customer_name: state.customerName, wall });
+    const params = new URLSearchParams({ customer_name: customer, wall });
     const res  = await fetch(`/api/public/wall-availability?${params}`);
     const data = await res.json();
     // Staff switched walls while this was loading — its limits belong to
     // the old wall, so drop them; the newer request applies its own.
-    if (wall !== state.selectedWall) return;
+    if (request !== availabilityRequest || wall !== state.selectedWall || customer !== state.customerName) return;
     if (res.ok && data.resetting) {
       state.availability = {};
       showRoutes(false, `🚧 ${wall} is being reset — logging opens ${data.opensLabel}.`);
@@ -103,16 +123,15 @@ async function fetchAvailability() {
     if (!res.ok) {
       showAlert(data.error ?? 'Could not load wall availability. Try again.');
       // Block every increment until a valid availability response arrives.
-      state.availability = {};
-      applyAvailability();
+      state.availability = null;
       return;
     }
     state.availability = data.grades;
     applyAvailability();
   } catch {
-    showAlert('Network error loading wall availability.');
+    if (request === availabilityRequest) showAlert('Network error loading wall availability. Switch walls and back to retry.');
   } finally {
-    gradeGrid.classList.remove('grade-grid-loading');
+    if (request === availabilityRequest) gradeGrid.classList.remove('grade-grid-loading');
   }
 }
 
@@ -129,17 +148,14 @@ function applyAvailability() {
     if (counter) counter.style.display = '';
 
     if (!avail || avail.max === 0) {
-      item.classList.add('grade-na');
-      if (counter) counter.style.display = 'none';
+      if (!state.counts[grade]) item.classList.add('grade-na');
+      if (counter && !state.counts[grade]) counter.style.display = 'none';
       if (status) { status.textContent = 'Not on this wall'; status.className = 'grade-avail-status'; }
-      state.counts[grade] = 0;
     } else if (avail.remaining === 0) {
-      item.classList.add('grade-done');
-      if (counter) counter.style.display = 'none';
+      if (!state.counts[grade]) item.classList.add('grade-done');
+      if (counter && !state.counts[grade]) counter.style.display = 'none';
       if (status) { status.textContent = `✓ All ${avail.max} sent!`; status.className = 'grade-avail-status'; }
-      state.counts[grade] = 0;
     } else {
-      if (state.counts[grade] > avail.remaining) state.counts[grade] = avail.remaining;
       if (status) {
         status.textContent = `${avail.remaining} of ${avail.max} left`;
         status.className = 'grade-avail-status has-avail';
@@ -147,6 +163,9 @@ function applyAvailability() {
     }
     syncCounter(grade);
   });
+  if (GRADES.some(({ grade }) => state.counts[grade] > (state.availability[grade]?.remaining ?? 0))) {
+    showAlert(`Availability changed on ${state.selectedWall}. Reduce the selected counts before submitting.`);
+  }
   updatePtsPreview();
 }
 
@@ -172,12 +191,13 @@ GRADES.forEach(g => {
 gradeGrid.addEventListener('click', e => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
+  clearAlert();
   const grade = btn.dataset.grade;
   if (btn.dataset.action === 'inc') {
     // Blocked until this wall's availability has loaded
     if (state.selectedWall && !state.availability) return;
     const avail      = state.availability?.[grade];
-    const maxAllowed = avail ? avail.remaining : 20;
+    const maxAllowed = avail ? avail.remaining : 0;
     if (maxAllowed <= 0 || state.counts[grade] >= maxAllowed) return;
     state.counts[grade] += 1;
     const tag = btn.closest('.grade-item').querySelector('.hex-tag');
@@ -188,6 +208,8 @@ gradeGrid.addEventListener('click', e => {
     state.counts[grade] = Math.max(state.counts[grade] - 1, 0);
   }
   syncCounter(grade);
+  if (state.availability) applyAvailability();
+  markSelectedWall();
   updatePtsPreview();
 });
 
@@ -200,9 +222,13 @@ function syncCounter(grade) {
 function tally() {
   let pts = 0, sends = 0;
   const parts = [];
-  GRADES.forEach(({ grade, pts: p }) => {
-    const n = state.counts[grade];
-    if (n > 0) { pts += p * n; sends += n; parts.push(`${n}× ${grade}`); }
+  Object.entries(state.countsByWall).forEach(([wall, counts]) => {
+    const wallParts = [];
+    GRADES.forEach(({ grade, pts: p }) => {
+      const n = counts[grade];
+      if (n > 0) { pts += p * n; sends += n; wallParts.push(`${n}× ${grade}`); }
+    });
+    if (wallParts.length) parts.push(`${wall}: ${wallParts.join(' · ')}`);
   });
   return { pts, sends, parts };
 }
@@ -267,6 +293,9 @@ step1Next.addEventListener('click', async () => {
     step1Next.textContent = label;
   }
 
+  if (state.customerName && state.customerName.toLowerCase() !== name.toLowerCase()) {
+    resetModal();
+  }
   state.customerName = name;
   state.nickname     = nick;
   setStep(2);
@@ -276,16 +305,26 @@ step1Next.addEventListener('click', async () => {
 document.getElementById('btn-step2-back').addEventListener('click', () => setStep(1));
 document.getElementById('btn-step2-next').addEventListener('click', () => {
   if (!state.selectedWall) { showAlert('Please pick a wall.'); return; }
-  if (!buildGradesPayload()) { showAlert('Add at least one route to log.'); return; }
+  if (!buildWallsPayload()) { showAlert('Add at least one route to log.'); return; }
+  if (!state.availability || GRADES.some(({ grade }) => state.counts[grade] > (state.availability[grade]?.remaining ?? 0))) {
+    showAlert('Check this wall’s availability and reduce any counts that exceed it.'); return;
+  }
   renderSignSummary();
   setStep(3);
 });
 
 /** The non-zero grade counts, or null if nothing is selected. */
-function buildGradesPayload() {
+function buildGradesPayload(counts = state.counts) {
   const payload = {};
-  GRADES.forEach(({ grade }) => { if (state.counts[grade] > 0) payload[grade] = state.counts[grade]; });
+  GRADES.forEach(({ grade }) => { if (counts[grade] > 0) payload[grade] = counts[grade]; });
   return Object.keys(payload).length ? payload : null;
+}
+
+function buildWallsPayload() {
+  const walls = Object.entries(state.countsByWall)
+    .map(([wall, counts]) => ({ wall, grades: buildGradesPayload(counts) }))
+    .filter(entry => entry.grades);
+  return walls.length ? walls : null;
 }
 
 /** Restate what staff are about to put their name to. */
@@ -293,9 +332,8 @@ function renderSignSummary() {
   const { pts, sends, parts } = tally();
   document.getElementById('sign-summary').innerHTML =
     `<strong>${escHtml(state.customerName)}</strong> is logging ` +
-    `<strong>${sends}</strong> send${sends !== 1 ? 's' : ''} on ` +
-    `<strong>${escHtml(state.selectedWall)}</strong><br>` +
-    `${escHtml(parts.join(' · '))} — <strong>${pts} pts</strong>`;
+    `<strong>${sends}</strong> send${sends !== 1 ? 's' : ''}<br>` +
+    `${parts.map(escHtml).join('<br>')}<br><strong>${pts} pts</strong>`;
 }
 
 // ── Step 3 ───────────────────────────────────────────────────────────────
@@ -303,9 +341,9 @@ document.getElementById('btn-step3-back').addEventListener('click', () => setSte
 
 const submitBtn = document.getElementById('btn-step3-submit');
 submitBtn.addEventListener('click', async () => {
-  const gradesPayload = buildGradesPayload();
+  const wallsPayload = buildWallsPayload();
   if (!state.selectedWall) { setStep(2); showAlert('Please pick a wall.'); return; }
-  if (!gradesPayload)      { setStep(2); showAlert('Add at least one route to log.'); return; }
+  if (!wallsPayload)       { setStep(2); showAlert('Add at least one route to log.'); return; }
 
   const staffName = document.getElementById('staff-select').value;
   if (!staffName)      { showAlert('Please select the staff member signing off.'); return; }
@@ -325,8 +363,7 @@ submitBtn.addEventListener('click', async () => {
       body:    JSON.stringify({
         customer_name:   state.customerName,
         nickname:        state.nickname,
-        wall:            state.selectedWall,
-        grades:          gradesPayload,
+        walls:           wallsPayload,
         staff_name:      staffName,
         signature_image: exportSignature(),
       }),
@@ -355,7 +392,7 @@ submitBtn.addEventListener('click', async () => {
 
 function showSent(data) {
   document.getElementById('celebrate-msg').textContent =
-    `${data.sends_count} send${data.sends_count !== 1 ? 's' : ''} on ${state.selectedWall} for ` +
+    `${data.sends_count} send${data.sends_count !== 1 ? 's' : ''} across ${buildWallsPayload().map(entry => entry.wall).join(', ')} for ` +
     `"${state.nickname}", signed off by ${data.signed_by}. Rankings may take up to 2 minutes to update.`;
   setStep(4);
 
@@ -509,7 +546,8 @@ document.addEventListener('keydown', e => {
 
 /** Close, but ask first if there is work on the card that would be lost. */
 function requestClose() {
-  const inProgress = (currentStep === 2 && (state.selectedWall || buildGradesPayload())) ||
+  const inProgress = (currentStep === 1 && buildWallsPayload()) ||
+                     (currentStep === 2 && (state.selectedWall || buildWallsPayload())) ||
                      (currentStep === 3);
   if (inProgress && !confirm('Discard this scorecard? The sends have not been logged yet.')) return;
   closeModal();
@@ -528,6 +566,8 @@ function closeModal() {
   document.getElementById('log-send-btn')?.focus();
 }
 function resetModal() {
+  availabilityRequest++;
+  gradeGrid.classList.remove('grade-grid-loading');
   state.selectedWall = '';
   state.availability = null;
   resetCounts();
@@ -570,7 +610,6 @@ function renderAc(names) {
     item.addEventListener('mousedown', e => {
       e.preventDefault();
       nameInput.value = name;
-      state.customerName = name;
       acList.classList.add('hidden');
       fetchExistingNickname(name);
       nickInput.focus();

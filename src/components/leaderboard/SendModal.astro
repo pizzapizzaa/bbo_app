@@ -65,12 +65,15 @@ const { staffNames } = Astro.props;
               <input type="radio" name="wall" value={w.code} />
               <span class="wall-tile__code">{w.code}</span>
               <span class="wall-tile__name">{w.name}</span>
+              <span class="wall-tile__sends"></span>
             </label>
           ))}
         </div>
+        <div class="field-hint">Add sends on each wall. Switch walls to review or edit them before signing off.</div>
       </fieldset>
 
       <div class="wall-prompt" id="wall-prompt">👆 Pick the wall first — routes are logged per wall.</div>
+      <button type="button" class="btn btn-ghost" id="btn-clear-wall" hidden>Clear sends on this wall</button>
 
       <div id="routes-block" hidden>
         <div class="field">

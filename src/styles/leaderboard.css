@@ -528,6 +528,8 @@ legend.field-label { padding: 0; }
 .wall-tile input { position: absolute; opacity: 0; pointer-events: none; }
 .wall-tile__code { font-family: var(--font-display); font-weight: 800; font-size: 1.45rem; line-height: 1; }
 .wall-tile__name { font-size: .72rem; font-weight: 600; color: var(--ink-soft); line-height: 1.2; }
+.wall-tile__sends { font-size: .7rem; font-weight: 700; }
+#btn-clear-wall[hidden] { display: none; }
 .wall-tile:active { transform: scale(.97); }
 .wall-tile.is-selected { border-color: var(--ink); box-shadow: 0 0 0 .2rem rgba(28,28,30,.18); }
 .wall-tile.is-selected::after {

@@ -16,6 +16,7 @@ vi.mock('../lib/auth', async (importOriginal) => ({
 import { GET, POST } from '../pages/api/public/leaderboard';
 import { nicknameError } from '../lib/nickname';
 import { STAFF_NAMES } from '../lib/staff';
+import { verifySubmission } from '../lib/leaderboard-sig';
 
 const ALICE = { id: 'aaaa0000-0000-0000-0000-000000000001', full_name: 'Alice Nguyen' };
 const BOB   = 'bbbb0000-0000-0000-0000-000000000002';
@@ -163,7 +164,7 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
   const PNG_1PX =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-  function submit(staffName: string = STAFF_NAMES[0]) {
+  function submit(staffName: string = STAFF_NAMES[0], overrides: Record<string, unknown> = {}) {
     return POST({
       request: new Request('http://localhost/api/public/leaderboard', {
         method: 'POST',
@@ -171,6 +172,7 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
         body: JSON.stringify({
           customer_name: ALICE.full_name, nickname: 'CrimpQueen', wall: 'W3',
           grades: { V3: 1 }, staff_name: staffName, signature_image: PNG_1PX,
+          ...overrides,
         }),
       }),
     } as any);
@@ -186,6 +188,8 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
   /** Every step succeeds except the ones named in `fail`; records the call order. */
   function mockSubmit(fail: { sends?: boolean; nickname?: any }) {
     const calls: string[] = [];
+    const inserted: Record<string, any[]> = {};
+    const deletedIds: string[][] = [];
     const reset = {
       id: 'r1', wall: 'W3', closes_at: '2020-01-01T00:00:00.000Z', opens_at: '2020-01-01T00:00:00.000Z',
       v0: 0, v1: 0, v2: 0, v3: 2, v4: 0, v5: 0, v6: 0, v7: 0, v8: 0,
@@ -201,8 +205,9 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
         data: table === 'customers' ? ALICE : table === 'wall_resets' ? reset : table === 'leaderboard_sends' ? [] : null,
         error: null,
       });
-      b.insert = vi.fn(() => {
+      b.insert = vi.fn((rows: any[]) => {
         calls.push(`insert:${table}`);
+        inserted[table] = rows;
         const err = table === 'leaderboard_sends' && fail.sends ? { message: 'sends failed' } : null;
         return makeBuilder({ data: null, error: err });
       });
@@ -210,14 +215,19 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
         calls.push(`upsert:${table}`);
         return makeBuilder({ data: null, error: fail.nickname ?? null });
       });
-      b.delete = vi.fn(() => { calls.push(`delete:${table}`); return makeBuilder(); });
+      b.delete = vi.fn(() => {
+        calls.push(`delete:${table}`);
+        const deletion = makeBuilder();
+        deletion.in = vi.fn((_column: string, ids: string[]) => { deletedIds.push(ids); return deletion; });
+        return deletion;
+      });
       return b;
     });
-    return calls;
+    return { calls, inserted, deletedIds };
   }
 
   it('saves the nickname only after the sends are in', async () => {
-    const calls = mockSubmit({});
+    const { calls } = mockSubmit({});
     const res = await submit();
     expect(res.status).toBe(200);
     expect(calls.indexOf('upsert:leaderboard_nicknames'))
@@ -231,18 +241,77 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
   });
 
   it('leaves the nickname alone when the sends fail', async () => {
-    const calls = mockSubmit({ sends: true });
+    const { calls } = mockSubmit({ sends: true });
     const res = await submit();
     expect(res.status).toBe(500);
     expect(calls).not.toContain('upsert:leaderboard_nicknames');
   });
 
   it('undoes the submission when the nickname was claimed in between', async () => {
-    const calls = mockSubmit({ nickname: { code: '23505', message: 'duplicate key' } });
+    const { calls } = mockSubmit({ nickname: { code: '23505', message: 'duplicate key' } });
     const res = await submit();
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/already taken/);
     expect(calls).toContain('delete:leaderboard_submissions');
+  });
+
+  it('saves and signs all walls with the correct counts, points, and signature images', async () => {
+    const { inserted } = mockSubmit({});
+    const response = await submit(STAFF_NAMES[0], { walls: [
+      { wall: 'W1', grades: { V3: 2 } },
+      { wall: 'W2', grades: { V3: 1 } },
+    ] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sends_count: 3, points_earned: 75 });
+    const submissions = inserted.leaderboard_submissions;
+    expect(submissions.map(s => [s.wall, s.grades, s.points])).toEqual([
+      ['W1', { V3: 2 }, 50], ['W2', { V3: 1 }, 25],
+    ]);
+    expect(inserted.leaderboard_signature_images.map(i => i.submission_id)).toEqual(submissions.map(s => s.id));
+    expect(inserted.leaderboard_sends.map(s => [s.wall, s.submission_id])).toEqual([
+      ['W1', submissions[0].id], ['W1', submissions[0].id], ['W2', submissions[1].id],
+    ]);
+    for (const s of submissions) {
+      expect(verifySubmission({
+        submissionId: s.id, customerId: s.customer_id, wall: s.wall, grades: s.grades,
+        sendsCount: s.sends_count, points: s.points, staffName: s.staff_name,
+        signedAt: s.signed_at, imageSha256: s.image_sha256,
+      }, s.signature)).toBe(true);
+    }
+  });
+
+  it('validates every wall before saving anything', async () => {
+    const { calls } = mockSubmit({});
+    const response = await submit(STAFF_NAMES[0], { walls: [
+      { wall: 'W1', grades: { V3: 1 } },
+      { wall: 'W2', grades: { V3: 3 } },
+    ] });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain('V3 on W2');
+    expect(calls).not.toContain('insert:leaderboard_submissions');
+  });
+
+  it('rolls back every wall if saving the sends fails', async () => {
+    const { inserted, deletedIds } = mockSubmit({ sends: true });
+    const response = await submit(STAFF_NAMES[0], { walls: [
+      { wall: 'W1', grades: { V3: 1 } }, { wall: 'W2', grades: { V3: 1 } },
+    ] });
+    expect(response.status).toBe(500);
+    expect(deletedIds).toEqual([inserted.leaderboard_submissions.map(s => s.id)]);
+  });
+
+  it('rejects duplicate walls and enforces the total send limit across walls', async () => {
+    mockSubmit({});
+    const duplicate = await submit(STAFF_NAMES[0], { walls: [
+      { wall: 'W1', grades: { V3: 1 } }, { wall: 'w1', grades: { V3: 1 } },
+    ] });
+    expect(duplicate.status).toBe(400);
+    expect((await duplicate.json()).error).toMatch(/more than once/);
+    const tooMany = await submit(STAFF_NAMES[0], { walls: [
+      { wall: 'W1', grades: { V3: 30 } }, { wall: 'W2', grades: { V3: 21 } },
+    ] });
+    expect(tooMany.status).toBe(400);
+    expect((await tooMany.json()).error).toMatch(/Max 50/);
   });
 });
 

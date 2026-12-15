@@ -147,8 +147,8 @@ export const GET: APIRoute = async ({ url }) => {
 };
 
 // ── POST /api/public/leaderboard ────────────────────────────────────────────
-// Body: { customer_name, nickname, wall, grades: { V0: 2, V3: 1, … },
-//         staff_name, signature_image }
+// Body: { customer_name, nickname, walls: [{ wall, grades }], staff_name, signature_image }.
+// The original single-wall { wall, grades } body is also accepted.
 // Every submission must be signed off by a staff member on the kiosk.
 export const POST: APIRoute = async ({ request }) => {
   const auth = await authFromRequest(request);
@@ -161,6 +161,7 @@ export const POST: APIRoute = async ({ request }) => {
     nickname?: unknown;
     wall?: unknown;
     grades?: unknown;
+    walls?: unknown;
     staff_name?: unknown;
     signature_image?: unknown;
   };
@@ -169,19 +170,48 @@ export const POST: APIRoute = async ({ request }) => {
 
   const customerName = String(body.customer_name ?? '').trim();
   const nickname     = String(body.nickname     ?? '').trim();
-  const wall         = String(body.wall         ?? '').trim().toUpperCase();
   const staffName    = String(body.staff_name   ?? '').trim();
-  const gradesRaw    = body.grades;
 
   // ── Input validation ──────────────────────────────────────────────────────
   if (!customerName) return json({ error: 'Customer name is required.' }, 400);
   if (customerName.length > MAX_NAME) return json({ error: 'Name too long.' }, 400);
   const invalidNickname = nicknameError(nickname);
   if (invalidNickname) return json({ error: invalidNickname }, 400);
-  if (!VALID_WALLS.includes(wall as typeof VALID_WALLS[number]))
-    return json({ error: `Wall must be one of: ${VALID_WALLS.join(', ')}.` }, 400);
-  if (typeof gradesRaw !== 'object' || gradesRaw === null || Array.isArray(gradesRaw))
-    return json({ error: 'grades must be an object mapping grade → count.' }, 400);
+  const wallsRaw = body.walls === undefined ? [{ wall: body.wall, grades: body.grades }] : body.walls;
+  if (!Array.isArray(wallsRaw) || wallsRaw.length === 0 || wallsRaw.length > VALID_WALLS.length)
+    return json({ error: 'Select at least one valid wall.' }, 400);
+
+  const walls: Array<{ wall: string; grades: Record<string, number>; points: number; count: number }> = [];
+  let totalCount = 0;
+  let pointsEarned = 0;
+  for (const entry of wallsRaw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+      return json({ error: 'Invalid wall entry.' }, 400);
+    const wall = String(entry.wall ?? '').trim().toUpperCase();
+    if (!VALID_WALLS.includes(wall as typeof VALID_WALLS[number]))
+      return json({ error: `Wall must be one of: ${VALID_WALLS.join(', ')}.` }, 400);
+    if (walls.some(w => w.wall === wall))
+      return json({ error: `${wall} appears more than once.` }, 400);
+    if (typeof entry.grades !== 'object' || entry.grades === null || Array.isArray(entry.grades))
+      return json({ error: 'grades must be an object mapping grade → count.' }, 400);
+    const grades: Record<string, number> = {};
+    let count = 0;
+    let points = 0;
+    for (const [grade, rawCount] of Object.entries(entry.grades)) {
+      if (!VALID_GRADES.includes(grade as typeof VALID_GRADES[number])) continue;
+      const n = Math.floor(Number(rawCount));
+      if (!Number.isFinite(n) || n <= 0) continue;
+      if (totalCount + count + n > MAX_SENDS_PER_SUBMIT)
+        return json({ error: `Max ${MAX_SENDS_PER_SUBMIT} sends per submission.` }, 400);
+      grades[grade] = n;
+      count += n;
+      points += GRADE_POINTS[grade] * n;
+    }
+    if (!count) return json({ error: `No valid sends to log on ${wall}.` }, 400);
+    walls.push({ wall, grades, points, count });
+    totalCount += count;
+    pointsEarned += points;
+  }
 
   // ── Staff sign-off ────────────────────────────────────────────────────────
   if (!staffName)
@@ -199,25 +229,6 @@ export const POST: APIRoute = async ({ request }) => {
   if (!signatureImage)
     return json({ error: 'A staff signature is required.' }, 400);
 
-  // Build the list of individual sends to insert
-  const rows: Array<{ customer_id: string; wall: string; grade: string; points: number }> = [];
-  let pointsEarned = 0;
-
-  for (const [grade, rawCount] of Object.entries(gradesRaw as Record<string, unknown>)) {
-    if (!VALID_GRADES.includes(grade as typeof VALID_GRADES[number])) continue;
-    const count = Math.floor(Number(rawCount));
-    if (!Number.isFinite(count) || count <= 0) continue;
-    if (rows.length + count > MAX_SENDS_PER_SUBMIT)
-      return json({ error: `Max ${MAX_SENDS_PER_SUBMIT} sends per submission.` }, 400);
-    const pts = GRADE_POINTS[grade];
-    for (let i = 0; i < count; i++) {
-      rows.push({ customer_id: '', wall, grade, points: pts }); // customer_id filled below
-    }
-    pointsEarned += pts * count;
-  }
-
-  if (rows.length === 0) return json({ error: 'No valid sends to log.' }, 400);
-
   // ── Look up customer ──────────────────────────────────────────────────────
   const customer = await findCustomer(customerName);
   if (!customer) {
@@ -230,31 +241,27 @@ export const POST: APIRoute = async ({ request }) => {
   // Compute how many of each grade this customer has already sent on this
   // wall's current set, then reject if the submission would exceed the
   // per-grade route count recorded for that set.
-  const availability = await getWallAvailability(customerId, wall);
-  if (!availability) {
-    return json({ error: 'Wall configuration not found. Please contact staff.' }, 404);
-  }
-  if (availability.resetting) {
-    return json({ error: `${wall} is being reset — logging opens ${availability.opensLabel}.` }, 409);
-  }
+  for (const { wall, grades } of walls) {
+    const availability = await getWallAvailability(customerId, wall);
+    if (!availability) {
+      return json({ error: `Wall configuration for ${wall} not found. Please contact staff.` }, 404);
+    }
+    if (availability.resetting) {
+      return json({ error: `${wall} is being reset — logging opens ${availability.opensLabel}.` }, 409);
+    }
 
-  // Count submitted grades
-  const submittedCounts: Record<string, number> = {};
-  for (const row of rows) {
-    submittedCounts[row.grade] = (submittedCounts[row.grade] ?? 0) + 1;
-  }
-
-  for (const [grade, count] of Object.entries(submittedCounts)) {
-    const avail = availability.grades[grade];
-    if (!avail || count > avail.remaining) {
-      const rem = avail?.remaining ?? 0;
-      const max = avail?.max ?? 0;
-      const sent = avail?.sent ?? 0;
-      return json({
-        error: rem === 0
-          ? `${grade} on ${wall}: you've already sent all ${max} routes this period.`
-          : `${grade} on ${wall}: only ${rem} route${rem !== 1 ? 's' : ''} remaining this period (${sent}/${max} already sent).`,
-      }, 400);
+    for (const [grade, count] of Object.entries(grades)) {
+      const avail = availability.grades[grade];
+      if (!avail || count > avail.remaining) {
+        const rem = avail?.remaining ?? 0;
+        const max = avail?.max ?? 0;
+        const sent = avail?.sent ?? 0;
+        return json({
+          error: rem === 0
+            ? `${grade} on ${wall}: you've already sent all ${max} routes this period.`
+            : `${grade} on ${wall}: only ${rem} route${rem !== 1 ? 's' : ''} remaining this period (${sent}/${max} already sent).`,
+        }, 400);
+      }
     }
   }
 
@@ -268,54 +275,61 @@ export const POST: APIRoute = async ({ request }) => {
   // ── Seal and record the signed submission ─────────────────────────────────
   // The signature covers the facts below, so none of them can be altered later
   // without the audit endpoint noticing.
-  const submissionId = randomUUID();
   const signedAt     = new Date().toISOString();
   const imageSha256  = hashSignatureImage(signatureImage);
 
-  const signature = signSubmission({
-    submissionId,
-    customerId,
-    wall,
-    grades:     submittedCounts,
-    sendsCount: rows.length,
-    points:     pointsEarned,
-    staffName,
-    signedAt,
-    imageSha256,
+  const submissions = walls.map(({ wall, grades, count, points }) => {
+    const submissionId = randomUUID();
+    const signature = signSubmission({
+      submissionId, customerId, wall, grades, sendsCount: count, points, staffName, signedAt, imageSha256,
+    });
+    return {
+      id:            submissionId,
+      customer_id:   customerId,
+      wall,
+      grades,
+      sends_count:   count,
+      points,
+      staff_name:    staffName,
+      signed_at:     signedAt,
+      image_sha256:  imageSha256,
+      signature,
+      sig_version:   SIG_VERSION,
+    };
   });
-
-  const { error: submissionError } = await db.from('leaderboard_submissions').insert({
-    id:            submissionId,
-    customer_id:   customerId,
-    wall,
-    grades:        submittedCounts,
-    sends_count:   rows.length,
-    points:        pointsEarned,
-    staff_name:    staffName,
-    signed_at:     signedAt,
-    image_sha256:  imageSha256,
-    signature,
-    sig_version:   SIG_VERSION,
-  });
+  const submissionIds = submissions.map(s => s.id);
+  const rollback = () => db.from('leaderboard_submissions').delete().in('id', submissionIds);
+  const rollbackFailure = async () => {
+    const { error } = await rollback();
+    return error ? json({ error: 'Could not undo a failed submission. Please contact the manager before retrying.' }, 500) : null;
+  };
+  const { error: submissionError } = await db.from('leaderboard_submissions').insert(submissions);
   if (submissionError) return json({ error: submissionError.message }, 500);
 
   // Image lives in its own table so the leaderboard query never drags it along.
-  const { error: imageError } = await db.from('leaderboard_signature_images').insert({
-    submission_id: submissionId,
-    image:         signatureImage,
-  });
+  const { error: imageError } = await db.from('leaderboard_signature_images').insert(
+    submissions.map(s => ({ submission_id: s.id, image: signatureImage })),
+  );
   if (imageError) {
-    await db.from('leaderboard_submissions').delete().eq('id', submissionId);
+    const failure = await rollbackFailure();
+    if (failure) return failure;
     return json({ error: imageError.message }, 500);
   }
 
   // ── Insert sends ──────────────────────────────────────────────────────────
-  const insertRows = rows.map(r => ({ ...r, customer_id: customerId, submission_id: submissionId }));
+  const insertRows = submissions.flatMap(s =>
+    Object.entries(s.grades).flatMap(([grade, count]) =>
+      Array.from({ length: count }, () => ({
+        customer_id: customerId, wall: s.wall, grade, points: GRADE_POINTS[grade], submission_id: s.id,
+      })),
+    ),
+  );
   const { error: insertError } = await db.from('leaderboard_sends').insert(insertRows);
   if (insertError) {
     // Roll back by hand — PostgREST gives us no transaction. Deleting the
     // submission cascades to the image, so no orphan signature is left behind.
-    await db.from('leaderboard_submissions').delete().eq('id', submissionId);
+    const failure = await rollbackFailure();
+    if (failure) return failure;
     return json({ error: insertError.message }, 500);
   }
 
@@ -331,7 +345,8 @@ export const POST: APIRoute = async ({ request }) => {
     );
   if (nickError) {
     // Cascades to the sends and the signature image.
-    await db.from('leaderboard_submissions').delete().eq('id', submissionId);
+    const failure = await rollbackFailure();
+    if (failure) return failure;
     // 23505: someone claimed the nickname after the check above.
     if (nickError.code === '23505') return json({ error: NICKNAME_TAKEN }, 409);
     return json({ error: nickError.message }, 500);
@@ -340,8 +355,9 @@ export const POST: APIRoute = async ({ request }) => {
   return json({
     success:       true,
     points_earned: pointsEarned,
-    sends_count:   rows.length,
+    sends_count:   totalCount,
     signed_by:     staffName,
-    submission_id: submissionId,
+    submission_id: submissionIds[0],
+    submission_ids: submissionIds,
   });
 };
