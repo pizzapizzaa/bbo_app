@@ -78,7 +78,7 @@ describe('Xmas Rally public leaderboard', () => {
     expect(rankings.open.male).toEqual([{ rank: 1, nickname: 'Climber2', total: 50, sends: 1, signed: 1 }]);
     expect(rankings.open.female).toEqual([]);
     expect(JSON.stringify(rankings)).not.toContain(D);
-    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=120');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('uses event-window database totals, including participants without sends', async () => {
@@ -108,6 +108,63 @@ describe('Xmas Rally public leaderboard', () => {
     });
     const response = await publicBoard({} as any);
     expect(response.status).toBe(500);
+  });
+
+  it('includes registrations without nicknames, exposes only first names, and prefers nicknames', async () => {
+    const registrations = [
+      { customer_id: A, category: 'open', division: 'female', customers: { full_name: '  Alice   Smith  ' } },
+      { customer_id: B, category: 'open', division: 'female', customers: { full_name: 'Bob Jones' } },
+      { customer_id: C, category: 'open', division: 'female', customers: { full_name: 'Carol Taylor' } },
+      { customer_id: D, category: 'beginner', division: 'male', customers: null },
+    ];
+    mockRpc.mockReturnValue(makeBuilder({ data: [
+      { customer_id: A, total: 40, sends: 1, signed: 1 },
+      { customer_id: C, total: 20, sends: 1, signed: 0 },
+    ], error: null }));
+    const registrationQuery = makeBuilder({ data: registrations, error: null });
+    mockFrom.mockImplementation((table: string) => table === 'xmas_rally_2026_participants'
+      ? registrationQuery
+      : makeBuilder({ data: [{ customer_id: C, nickname: 'Rockstar' }], error: null }));
+
+    const response = await publicBoard({} as any);
+    const { rankings } = await response.json();
+    expect(registrationQuery.select).toHaveBeenCalledWith('customer_id, category, division, customers(full_name)');
+    expect(rankings.open.female).toEqual([
+      { rank: 1, nickname: 'Alice', total: 40, sends: 1, signed: 1 },
+      { rank: 2, nickname: 'Rockstar', total: 20, sends: 1, signed: 0 },
+      { rank: 3, nickname: 'Bob', total: 0, sends: 0, signed: 0 },
+    ]);
+    expect(rankings.beginner.male).toEqual([
+      { rank: 1, nickname: 'Registered climber', total: 0, sends: 0, signed: 0 },
+    ]);
+    expect(JSON.stringify(rankings)).not.toMatch(/Smith|Jones|Carol|Taylor|customer_id/);
+  });
+
+  it('returns updated scores and newly registered customers on the next request', async () => {
+    const registrations = [
+      { customer_id: A, category: 'beginner', division: 'male', customers: { full_name: 'Alice Smith' } },
+    ];
+    let totals = [{ customer_id: A, total: 10, sends: 1, signed: 1 }];
+    mockRpc.mockImplementation(() => makeBuilder({ data: totals, error: null }));
+    mockFrom.mockImplementation((table: string) => makeBuilder({
+      data: table === 'xmas_rally_2026_participants' ? registrations : [], error: null,
+    }));
+    const initial = await publicBoard({} as any);
+    expect((await initial.json()).rankings.beginner.male).toEqual([
+      { rank: 1, nickname: 'Alice', total: 10, sends: 1, signed: 1 },
+    ]);
+
+    registrations.push({
+      customer_id: B, category: 'beginner', division: 'male', customers: { full_name: 'Bob Jones' },
+    });
+    totals = [{ customer_id: A, total: 50, sends: 2, signed: 2 }];
+    const refreshed = await publicBoard({} as any);
+    expect((await refreshed.json()).rankings.beginner.male).toEqual([
+      { rank: 1, nickname: 'Alice', total: 50, sends: 2, signed: 2 },
+      { rank: 2, nickname: 'Bob', total: 0, sends: 0, signed: 0 },
+    ]);
+    expect(initial.headers.get('Cache-Control')).toBe('no-store');
+    expect(refreshed.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('counts event sends beyond the first database page', async () => {
