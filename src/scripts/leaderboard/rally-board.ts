@@ -1,8 +1,7 @@
-import { RALLY_CATEGORIES, RALLY_DIVISIONS, type RallyCategory, type RallyDivision, type RallyEntry } from '../../lib/xmas-rally-2026';
+import { combineRallyDivisions, RALLY_CATEGORIES, RALLY_DIVISIONS, type RallyDivision, type RallyEntry, type RallyRankings } from '../../lib/xmas-rally-2026';
 
 export const boardMode = new URLSearchParams(location.search).has('board');
 
-type Rankings = Record<RallyCategory, Record<RallyDivision, RallyEntry[]>>;
 const groups = Array.from(document.querySelectorAll<HTMLElement>('.rally-group'));
 const refreshButton = document.querySelector<HTMLButtonElement>('#refresh-btn')!;
 const note = document.querySelector<HTMLElement>('#board-note')!;
@@ -10,7 +9,7 @@ const status = document.querySelector<HTMLElement>('#board-status')!;
 let loading = false;
 let hasData = false;
 
-function validRankings(value: unknown): value is Rankings {
+function validRankings(value: unknown): value is RallyRankings {
   if (!value || typeof value !== 'object') return false;
   const categories = value as Record<string, Record<string, unknown> | undefined>;
   return RALLY_CATEGORIES.every(category => RALLY_DIVISIONS.every(division => {
@@ -55,12 +54,12 @@ function renderEntry(entry: RallyEntry): HTMLLIElement {
   return row;
 }
 
-function render(rankings: Rankings) {
+function render(rankings: RallyRankings) {
+  const divisions = combineRallyDivisions(rankings);
   let climbers = 0, sends = 0, points = 0;
   for (const group of groups) {
-    const category = group.dataset.category as RallyCategory;
     const division = group.dataset.division as RallyDivision;
-    const entries = rankings[category][division];
+    const entries = divisions[division];
     const state = group.querySelector<HTMLElement>('.rally-group__state')!;
     const list = group.querySelector<HTMLOListElement>('.rally-list')!;
     state.hidden = entries.length > 0;

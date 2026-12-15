@@ -13,6 +13,7 @@ vi.mock('../lib/auth', async (original) => ({
 import { GET as publicBoard } from '../pages/api/public/xmas-rally-2026';
 import { GET as participants, POST, DELETE } from '../pages/api/xmas-rally-2026';
 import { GET as oldRallyUrl } from '../pages/xmas-rally-2026';
+import { combineRallyDivisions, type RallyRankings } from '../lib/xmas-rally-2026';
 
 const A = 'aaaa0000-0000-0000-0000-000000000001';
 const B = 'bbbb0000-0000-0000-0000-000000000002';
@@ -34,6 +35,33 @@ beforeEach(() => {
 });
 
 describe('Xmas Rally public leaderboard', () => {
+  it('combines categories by gender and re-ranks ties without changing the category rankings', () => {
+    const rankings: RallyRankings = {
+      beginner: {
+        female: [
+          { rank: 1, nickname: 'Zoe', total: 40, sends: 2, signed: 1 },
+          { rank: 2, nickname: 'Cara', total: 0, sends: 0, signed: 0 },
+        ],
+        male: [{ rank: 1, nickname: 'Dan', total: 20, sends: 1, signed: 1 }],
+      },
+      open: {
+        female: [
+          { rank: 1, nickname: 'Amy', total: 40, sends: 1, signed: 1 },
+          { rank: 2, nickname: 'Beth', total: 20, sends: 1, signed: 0 },
+        ],
+        male: [{ rank: 1, nickname: 'Eli', total: 30, sends: 1, signed: 1 }],
+      },
+    };
+    const result = combineRallyDivisions(rankings);
+    expect(result.female.map(e => [e.nickname, e.rank])).toEqual([
+      ['Amy', 1], ['Zoe', 1], ['Beth', 3], ['Cara', 4],
+    ]);
+    expect(result.male.map(e => [e.nickname, e.rank])).toEqual([['Eli', 1], ['Dan', 2]]);
+    expect(result.female[1]).toMatchObject({ sends: 2, signed: 1 });
+    expect(rankings.beginner.female.map(e => e.rank)).toEqual([1, 2]);
+    expect(rankings.open.male[0].rank).toBe(1);
+  });
+
   it('redirects the old leaderboard URL and preserves TV mode', async () => {
     const response = await oldRallyUrl({ url: new URL('http://localhost/xmas-rally-2026?board') } as any);
     expect(response.status).toBe(308);

@@ -28,12 +28,30 @@ export interface RallyEntry {
   signed: number;
 }
 
+export type RallyRankings = Record<RallyCategory, Record<RallyDivision, RallyEntry[]>>;
+
+function rankEntries(entries: RallyEntry[]): RallyEntry[] {
+  const sorted = entries.map(entry => ({ ...entry }))
+    .sort((a, b) => b.total - a.total || a.nickname.localeCompare(b.nickname));
+  sorted.forEach((entry, i) => {
+    entry.rank = i > 0 && entry.total === sorted[i - 1].total ? sorted[i - 1].rank : i + 1;
+  });
+  return sorted;
+}
+
+export function combineRallyDivisions(rankings: RallyRankings): Record<RallyDivision, RallyEntry[]> {
+  return {
+    female: rankEntries(RALLY_CATEGORIES.flatMap(category => rankings[category].female)),
+    male: rankEntries(RALLY_CATEGORIES.flatMap(category => rankings[category].male)),
+  };
+}
+
 export function rallyRankings(
   participants: RallyParticipant[],
   sends: LeaderboardTotal[],
   nicknames: RallyNickname[],
-): Record<RallyCategory, Record<RallyDivision, RallyEntry[]>> {
-  const rankings: Record<RallyCategory, Record<RallyDivision, RallyEntry[]>> = {
+): RallyRankings {
+  const rankings: RallyRankings = {
     beginner: { male: [], female: [] },
     open: { male: [], female: [] },
   };
@@ -57,11 +75,7 @@ export function rallyRankings(
   }
   for (const category of RALLY_CATEGORIES) {
     for (const division of RALLY_DIVISIONS) {
-      const entries = rankings[category][division];
-      entries.sort((a, b) => b.total - a.total || a.nickname.localeCompare(b.nickname));
-      entries.forEach((entry, i) => {
-        entry.rank = i > 0 && entry.total === entries[i - 1].total ? entries[i - 1].rank : i + 1;
-      });
+      rankings[category][division] = rankEntries(rankings[category][division]);
     }
   }
   return rankings;

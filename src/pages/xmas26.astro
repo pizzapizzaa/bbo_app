@@ -6,10 +6,8 @@ import '../styles/xmas-rally-2026.css';
 
 const LIGHTS = [14, 38, 62, 86];
 const GROUPS = [
-  { category: 'beginner', division: 'female', label: 'Beginner to Intermediate', gender: 'Female' },
-  { category: 'beginner', division: 'male', label: 'Beginner to Intermediate', gender: 'Male' },
-  { category: 'open', division: 'female', label: 'Intermediate to Open', gender: 'Female' },
-  { category: 'open', division: 'male', label: 'Intermediate to Open', gender: 'Male' },
+  { division: 'female', gender: 'Female' },
+  { division: 'male', gender: 'Male' },
 ];
 ---
 
@@ -73,9 +71,8 @@ const GROUPS = [
         <p class="board-note" id="board-note" hidden>Couldn't refresh — showing the last results.</p>
         <div class="rally-grid">
           {GROUPS.map(group => (
-            <section class="rally-group" data-category={group.category} data-division={group.division} aria-label={`${group.label} - ${group.gender}`}>
+            <section class="rally-group" data-division={group.division} aria-label={group.gender}>
               <h2 class="rally-group__heading">
-                <span class="tape tape--black">{group.label}</span>
                 <span class="rally-group__division">{group.gender}</span>
               </h2>
               <p class="rally-group__state" aria-live="polite">Loading rankings…</p>
