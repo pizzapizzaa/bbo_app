@@ -11,6 +11,7 @@ import { fetchPartTimers } from '../../../lib/part-timers';
 import { fetchAllPages } from '../../../lib/paginate';
 import { fetchLeaderboardTotals, type LeaderboardTotal } from '../../../lib/leaderboard-totals';
 import { nicknameError } from '../../../lib/nickname';
+import { GRADE_POINTS } from '../../../lib/leaderboard-grades';
 import {
   SIG_VERSION,
   hashSignatureImage,
@@ -20,10 +21,6 @@ import {
 
 const VALID_WALLS  = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'] as const;
 const VALID_GRADES = ['V0', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'V8'] as const;
-const GRADE_POINTS: Record<string, number> = {
-  V0: 10, V1: 15, V2: 20, V3: 25, V4: 40,
-  V5: 60, V6: 80, V7: 100, V8: 130,
-};
 const MAX_SENDS_PER_SUBMIT = 50;
 const NICKNAME_TAKEN = 'That nickname is already taken by another climber. Choose a different one.';
 
@@ -95,11 +92,17 @@ export const GET: APIRoute = async ({ url }) => {
     return response;
   }
 
-  const [sendsResult, nicknamesResult] = await Promise.all([
-    fetchLeaderboardTotals(),
-    fetchAllPages((from, to) =>
-      db.from('leaderboard_nicknames').select('customer_id, nickname').order('customer_id').range(from, to)),
-  ]);
+  let sendsResult: Awaited<ReturnType<typeof fetchLeaderboardTotals>>;
+  let nicknamesResult: Awaited<ReturnType<typeof fetchAllPages>>;
+  try {
+    [sendsResult, nicknamesResult] = await Promise.all([
+      fetchLeaderboardTotals(),
+      fetchAllPages((from, to) =>
+        db.from('leaderboard_nicknames').select('customer_id, nickname').order('customer_id').range(from, to)),
+    ]);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : 'Unable to load leaderboard' }, 500);
+  }
 
   if (sendsResult.error || nicknamesResult.error) {
     const msg = sendsResult.error?.message ?? nicknamesResult.error?.message;

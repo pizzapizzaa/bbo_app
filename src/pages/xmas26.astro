@@ -1,6 +1,7 @@
 ---
 import WallDecor from '../components/leaderboard/WallDecor.astro';
 import ClimberDyno from '../components/leaderboard/ClimberDyno.astro';
+import { GRADE_POINTS } from '../lib/leaderboard-grades';
 import '../styles/leaderboard.css';
 import '../styles/xmas-rally-2026.css';
 
@@ -65,6 +66,7 @@ const GROUPS = [
 
       <section class="board" aria-label="Rally rankings">
         <p class="rally-caption">Registered climbers only. Points count for sends logged during the rally; staff verify each unique climb.</p>
+        <p class="rally-caption"><strong>Points per send:</strong> {Object.entries(GRADE_POINTS).map(([grade, points]) => `${grade}: ${points}`).join(' · ')}.</p>
         <div class="cta-row rally-actions">
           <button type="button" class="btn-chalk" id="refresh-btn">↻ Refresh rankings</button>
         </div>

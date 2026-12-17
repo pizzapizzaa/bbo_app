@@ -2,9 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBuilder } from './_utils';
 
 const mockFrom = vi.hoisted(() => vi.fn());
-const mockRpc = vi.hoisted(() => vi.fn());
 const mockAuth = vi.hoisted(() => vi.fn());
-vi.mock('../lib/db', () => ({ db: { from: mockFrom, rpc: mockRpc } }));
+vi.mock('../lib/db', () => ({ db: { from: mockFrom } }));
 vi.mock('../lib/auth', async (original) => ({
   ...await original<typeof import('../lib/auth')>(),
   authFromRequest: mockAuth,
@@ -14,6 +13,8 @@ import { GET as publicBoard } from '../pages/api/public/xmas-rally-2026';
 import { GET as participants, POST, DELETE } from '../pages/api/xmas-rally-2026';
 import { GET as oldRallyUrl } from '../pages/xmas-rally-2026';
 import { combineRallyDivisions, type RallyRankings } from '../lib/xmas-rally-2026';
+import { scoreLeaderboardSends } from '../lib/leaderboard-totals';
+import { GRADES } from '../lib/leaderboard-grades';
 
 const A = 'aaaa0000-0000-0000-0000-000000000001';
 const B = 'bbbb0000-0000-0000-0000-000000000002';
@@ -28,13 +29,22 @@ const request = (method: string, body?: unknown) => ({
 
 beforeEach(() => {
   mockFrom.mockReset();
-  mockRpc.mockReset();
-  mockRpc.mockReturnValue(makeBuilder({ data: null, error: { code: 'PGRST202', message: 'function missing' } }));
   mockFrom.mockImplementation(() => makeBuilder());
   mockAuth.mockResolvedValue({ username: 'parttimer', role: 'staff' });
 });
 
 describe('Xmas Rally public leaderboard', () => {
+  it('uses the rally conversion for every grade, regardless of stored regular leaderboard points', () => {
+    const sends = Array.from({ length: 9 }, (_, i) => ({
+      customer_id: A, grade: `V${i}`, points: -1, submission_id: i % 2 ? null : 'signed',
+    }));
+    expect(sends.map(send => scoreLeaderboardSends([send])[0].total))
+      .toEqual([10, 20, 40, 60, 80, 120, 160, 200, 260]);
+    expect(GRADES.map(grade => grade.pts)).toEqual([10, 20, 40, 60, 80, 120, 160, 200, 260]);
+    expect(scoreLeaderboardSends(sends)).toEqual([{ customer_id: A, total: 950, sends: 9, signed: 5 }]);
+    expect(() => scoreLeaderboardSends([{ customer_id: A, grade: 'V9', submission_id: null }])).toThrow('Unknown leaderboard send grade');
+  });
+
   it('combines categories by gender and re-ranks ties without changing the category rankings', () => {
     const rankings: RallyRankings = {
       beginner: {
@@ -76,13 +86,13 @@ describe('Xmas Rally public leaderboard', () => {
     ];
     const names = [A, B, C, D].map((id, i) => ({ customer_id: id, nickname: `Climber${i}` }));
     const rows = [
-      { customer_id: A, points: 100, logged_at: '2026-12-15T03:59:59.999Z', submission_id: 's' },
-      { customer_id: A, points: 10, logged_at: '2026-12-15T04:00:00.000Z', submission_id: 's' },
-      { customer_id: A, points: 20, logged_at: '2026-12-22T11:29:59.999Z', submission_id: null },
-      { customer_id: A, points: 100, logged_at: '2026-12-22T11:30:00.000Z', submission_id: 's' },
-      { customer_id: B, points: 30, logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
-      { customer_id: C, points: 50, logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
-      { customer_id: D, points: 100, logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
+      { customer_id: A, grade: 'V7', logged_at: '2026-12-15T03:59:59.999Z', submission_id: 's' },
+      { customer_id: A, grade: 'V0', logged_at: '2026-12-15T04:00:00.000Z', submission_id: 's' },
+      { customer_id: A, grade: 'V1', logged_at: '2026-12-22T11:29:59.999Z', submission_id: null },
+      { customer_id: A, grade: 'V7', logged_at: '2026-12-22T11:30:00.000Z', submission_id: 's' },
+      { customer_id: B, grade: 'V1', logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
+      { customer_id: C, grade: 'V3', logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
+      { customer_id: D, grade: 'V7', logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
     ];
     const bounds: string[] = [];
     mockFrom.mockImplementation((table: string) => {
@@ -101,31 +111,31 @@ describe('Xmas Rally public leaderboard', () => {
     expect(bounds).toEqual(['2026-12-15T04:00:00.000Z', '2026-12-22T11:30:00.000Z']);
     expect(rankings.beginner.female).toEqual([
       { rank: 1, nickname: 'Climber0', total: 30, sends: 2, signed: 1 },
-      { rank: 1, nickname: 'Climber1', total: 30, sends: 1, signed: 1 },
+      { rank: 2, nickname: 'Climber1', total: 20, sends: 1, signed: 1 },
     ]);
-    expect(rankings.open.male).toEqual([{ rank: 1, nickname: 'Climber2', total: 50, sends: 1, signed: 1 }]);
+    expect(rankings.open.male).toEqual([{ rank: 1, nickname: 'Climber2', total: 60, sends: 1, signed: 1 }]);
     expect(rankings.open.female).toEqual([]);
     expect(JSON.stringify(rankings)).not.toContain(D);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
-  it('uses event-window database totals, including participants without sends', async () => {
-    mockRpc.mockReturnValue(makeBuilder({ data: [
-      { customer_id: A, total: 30, sends: 2, signed: 1 },
-    ], error: null }));
-    mockFrom.mockImplementation((table: string) => makeBuilder({ data: table === 'xmas_rally_2026_participants'
-      ? [{ customer_id: A, category: 'open', division: 'male' }, { customer_id: B, category: 'open', division: 'male' }]
-      : [{ customer_id: A, nickname: 'Alice' }, { customer_id: B, nickname: 'Bob' }], error: null }));
+  it('recalculates existing sends by grade, including participants without sends', async () => {
+    mockFrom.mockImplementation((table: string) => {
+      const data = table === 'xmas_rally_2026_participants'
+        ? [{ customer_id: A, category: 'open', division: 'male' }, { customer_id: B, category: 'open', division: 'male' }]
+        : table === 'leaderboard_sends'
+          ? [{ customer_id: A, grade: 'V1', points: 15, submission_id: 's' }, { customer_id: A, grade: 'V0', points: 10, submission_id: null }]
+          : [{ customer_id: A, nickname: 'Alice' }, { customer_id: B, nickname: 'Bob' }];
+      const builder = makeBuilder({ data, error: null });
+      builder.lt = vi.fn().mockReturnValue(builder);
+      return builder;
+    });
     const response = await publicBoard({} as any);
     const { rankings } = await response.json();
     expect(rankings.open.male).toEqual([
       { rank: 1, nickname: 'Alice', total: 30, sends: 2, signed: 1 },
       { rank: 2, nickname: 'Bob', total: 0, sends: 0, signed: 0 },
     ]);
-    expect(mockRpc).toHaveBeenCalledWith('leaderboard_send_totals', {
-      p_start: '2026-12-15T04:00:00.000Z', p_end: '2026-12-22T11:30:00.000Z',
-    });
-    expect(mockFrom).not.toHaveBeenCalledWith('leaderboard_sends');
   });
 
   it('reports database errors instead of showing an empty ranking', async () => {
@@ -145,14 +155,16 @@ describe('Xmas Rally public leaderboard', () => {
       { customer_id: C, category: 'open', division: 'female', customers: { full_name: 'Carol Taylor' } },
       { customer_id: D, category: 'beginner', division: 'male', customers: null },
     ];
-    mockRpc.mockReturnValue(makeBuilder({ data: [
-      { customer_id: A, total: 40, sends: 1, signed: 1 },
-      { customer_id: C, total: 20, sends: 1, signed: 0 },
-    ], error: null }));
     const registrationQuery = makeBuilder({ data: registrations, error: null });
-    mockFrom.mockImplementation((table: string) => table === 'xmas_rally_2026_participants'
-      ? registrationQuery
-      : makeBuilder({ data: [{ customer_id: C, nickname: 'Rockstar' }], error: null }));
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'xmas_rally_2026_participants') return registrationQuery;
+      const data = table === 'leaderboard_sends'
+        ? [{ customer_id: A, grade: 'V2', submission_id: 's' }, { customer_id: C, grade: 'V1', submission_id: null }]
+        : [{ customer_id: C, nickname: 'Rockstar' }];
+      const builder = makeBuilder({ data, error: null });
+      builder.lt = vi.fn().mockReturnValue(builder);
+      return builder;
+    });
 
     const response = await publicBoard({} as any);
     const { rankings } = await response.json();
@@ -172,11 +184,14 @@ describe('Xmas Rally public leaderboard', () => {
     const registrations = [
       { customer_id: A, category: 'beginner', division: 'male', customers: { full_name: 'Alice Smith' } },
     ];
-    let totals = [{ customer_id: A, total: 10, sends: 1, signed: 1 }];
-    mockRpc.mockImplementation(() => makeBuilder({ data: totals, error: null }));
-    mockFrom.mockImplementation((table: string) => makeBuilder({
-      data: table === 'xmas_rally_2026_participants' ? registrations : [], error: null,
-    }));
+    let sends = [{ customer_id: A, grade: 'V0', submission_id: 's' }];
+    mockFrom.mockImplementation((table: string) => {
+      const builder = makeBuilder({
+        data: table === 'xmas_rally_2026_participants' ? registrations : table === 'leaderboard_sends' ? sends : [], error: null,
+      });
+      builder.lt = vi.fn().mockReturnValue(builder);
+      return builder;
+    });
     const initial = await publicBoard({} as any);
     expect((await initial.json()).rankings.beginner.male).toEqual([
       { rank: 1, nickname: 'Alice', total: 10, sends: 1, signed: 1 },
@@ -185,7 +200,7 @@ describe('Xmas Rally public leaderboard', () => {
     registrations.push({
       customer_id: B, category: 'beginner', division: 'male', customers: { full_name: 'Bob Jones' },
     });
-    totals = [{ customer_id: A, total: 50, sends: 2, signed: 2 }];
+    sends = [{ customer_id: A, grade: 'V0', submission_id: 's' }, { customer_id: A, grade: 'V2', submission_id: 's' }];
     const refreshed = await publicBoard({} as any);
     expect((await refreshed.json()).rankings.beginner.male).toEqual([
       { rank: 1, nickname: 'Alice', total: 50, sends: 2, signed: 2 },
@@ -205,7 +220,7 @@ describe('Xmas Rally public leaderboard', () => {
       b.lt = vi.fn().mockReturnValue(b);
       b.range = vi.fn((from: number) => makeBuilder({
         data: Array.from({ length: from === 0 ? 1000 : 1 }, () => ({
-          customer_id: A, points: 10, submission_id: 'signed',
+          customer_id: A, grade: 'V0', submission_id: 'signed',
         })),
         error: null,
       }));

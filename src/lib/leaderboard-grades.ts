@@ -2,9 +2,13 @@
  * Grade tags and walls as the leaderboard page shows them. No server imports,
  * so both the page's components and its browser scripts can use this.
  *
- * Grades are the gym's hexagon tags — keep them hexagons. Points must match
- * GRADE_POINTS in src/pages/api/public/leaderboard.ts.
+ * Grades are the gym's hexagon tags — keep them hexagons.
  */
+
+export const GRADE_POINTS: Record<string, number> = {
+  V0: 10, V1: 20, V2: 40, V3: 60, V4: 80,
+  V5: 120, V6: 160, V7: 200, V8: 260,
+};
 
 export interface GradeTag {
   grade: string;
@@ -14,15 +18,15 @@ export interface GradeTag {
 }
 
 export const GRADES: GradeTag[] = [
-  { grade: 'V0', bg: '#FFFFFF', fg: '#000000', pts: 10  },
-  { grade: 'V1', bg: '#EAB308', fg: '#000000', pts: 15  },
-  { grade: 'V2', bg: '#F97316', fg: '#FFFFFF', pts: 20  },
-  { grade: 'V3', bg: '#22C55E', fg: '#FFFFFF', pts: 25  },
-  { grade: 'V4', bg: '#3B82F6', fg: '#FFFFFF', pts: 40  },
-  { grade: 'V5', bg: '#EF4444', fg: '#FFFFFF', pts: 60  },
-  { grade: 'V6', bg: '#EC4899', fg: '#FFFFFF', pts: 80  },
-  { grade: 'V7', bg: '#9CA3AF', fg: '#111827', pts: 100 },
-  { grade: 'V8', bg: '#111827', fg: '#FFFFFF', pts: 130 },
+  { grade: 'V0', bg: '#FFFFFF', fg: '#000000', pts: GRADE_POINTS.V0 },
+  { grade: 'V1', bg: '#EAB308', fg: '#000000', pts: GRADE_POINTS.V1 },
+  { grade: 'V2', bg: '#F97316', fg: '#FFFFFF', pts: GRADE_POINTS.V2 },
+  { grade: 'V3', bg: '#22C55E', fg: '#FFFFFF', pts: GRADE_POINTS.V3 },
+  { grade: 'V4', bg: '#3B82F6', fg: '#FFFFFF', pts: GRADE_POINTS.V4 },
+  { grade: 'V5', bg: '#EF4444', fg: '#FFFFFF', pts: GRADE_POINTS.V5 },
+  { grade: 'V6', bg: '#EC4899', fg: '#FFFFFF', pts: GRADE_POINTS.V6 },
+  { grade: 'V7', bg: '#9CA3AF', fg: '#111827', pts: GRADE_POINTS.V7 },
+  { grade: 'V8', bg: '#111827', fg: '#FFFFFF', pts: GRADE_POINTS.V8 },
 ];
 
 /** Wall codes with the names staff use (same as the POS Schedule page). */

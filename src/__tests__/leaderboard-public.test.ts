@@ -2,11 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeBuilder } from './_utils';
 
 const mockFromFn = vi.hoisted(() => vi.fn());
-const mockRpcFn = vi.hoisted(() => vi.fn());
 const mockAuthFromRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('../lib/db', () => ({
-  db: { from: mockFromFn, rpc: mockRpcFn },
+  db: { from: mockFromFn },
 }));
 vi.mock('../lib/auth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../lib/auth')>(),
@@ -27,32 +26,31 @@ function get(query = '') {
 
 beforeEach(() => {
   mockFromFn.mockReset();
-  mockRpcFn.mockReset();
-  mockRpcFn.mockReturnValue(makeBuilder({ data: null, error: { code: 'PGRST202', message: 'function missing' } }));
   mockAuthFromRequest.mockResolvedValue({ username: 'parttimer', role: 'staff' });
   mockFromFn.mockImplementation(() => makeBuilder({ data: null, error: null }));
 });
 
 // ── Ranking ───────────────────────────────────────────────────────────────────
 describe('GET /api/public/leaderboard — ranking', () => {
-  it('uses database totals and caches only public ranking responses', async () => {
-    mockRpcFn.mockReturnValue(makeBuilder({ data: [
-      { customer_id: ALICE.id, total: 35, sends: 2, signed: 1 },
-    ], error: null }));
-    mockFromFn.mockReturnValue(makeBuilder({ data: [{ customer_id: ALICE.id, nickname: 'CrimpQueen' }], error: null }));
+  it('recalculates historical sends by grade and caches only public ranking responses', async () => {
+    mockFromFn.mockImplementation((table: string) => makeBuilder({
+      data: table === 'leaderboard_sends'
+        ? [{ customer_id: ALICE.id, grade: 'V1', points: 15, submission_id: 's' },
+          { customer_id: ALICE.id, grade: 'V2', points: 20, submission_id: null }]
+        : [{ customer_id: ALICE.id, nickname: 'CrimpQueen' }],
+      error: null,
+    }));
     const response = await get();
     expect(await response.json()).toEqual({ leaderboard: [
-      { rank: 1, nickname: 'CrimpQueen', total: 35, sends: 2, signed: 1 },
+      { rank: 1, nickname: 'CrimpQueen', total: 60, sends: 2, signed: 1 },
     ] });
-    expect(mockRpcFn).toHaveBeenCalledWith('leaderboard_send_totals', { p_start: null, p_end: null });
-    expect(mockFromFn).not.toHaveBeenCalledWith('leaderboard_sends');
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=120');
     expect((await get('?extra=1')).headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('pages past the 1000-row cap so every send is counted', async () => {
-    const page1 = Array.from({ length: 1000 }, () => ({ customer_id: ALICE.id, points: 10, submission_id: 's' }));
-    const page2 = Array.from({ length: 5 },    () => ({ customer_id: ALICE.id, points: 10, submission_id: null }));
+    const page1 = Array.from({ length: 1000 }, () => ({ customer_id: ALICE.id, grade: 'V0', submission_id: 's' }));
+    const page2 = Array.from({ length: 5 },    () => ({ customer_id: ALICE.id, grade: 'V0', submission_id: null }));
 
     mockFromFn.mockImplementation((table: string) => {
       if (table === 'leaderboard_sends') {
@@ -75,10 +73,10 @@ describe('GET /api/public/leaderboard — ranking', () => {
 
   it('gives equal points the same rank', async () => {
     const ids = ['c1', 'c2', 'c3', 'c4'];
-    const points = [50, 40, 40, 10];
+    const grades = ['V3', 'V2', 'V2', 'V0'];
     mockFromFn.mockImplementation((table: string) => {
       if (table === 'leaderboard_sends') {
-        return makeBuilder({ data: ids.map((id, i) => ({ customer_id: id, points: points[i], submission_id: 's' })), error: null });
+        return makeBuilder({ data: ids.map((id, i) => ({ customer_id: id, grade: grades[i], submission_id: 's' })), error: null });
       }
       return makeBuilder({ data: ids.map((id, i) => ({ customer_id: id, nickname: `N${i}` })), error: null });
     });
@@ -94,12 +92,15 @@ describe('GET /api/public/leaderboard — ranking', () => {
     expect(res.status).toBe(500);
   });
 
-  it('does not mask aggregation errors with a fallback', async () => {
-    mockRpcFn.mockReturnValue(makeBuilder({ data: null, error: { code: '42501', message: 'permission denied' } }));
+  it('reports an invalid stored grade instead of returning incorrect totals', async () => {
+    mockFromFn.mockImplementation((table: string) => makeBuilder({
+      data: table === 'leaderboard_sends' ? [{ customer_id: ALICE.id, grade: 'V9', submission_id: null }] : [],
+      error: null,
+    }));
     const response = await get();
     expect(response.status).toBe(500);
+    expect((await response.json()).error).toContain('Unknown leaderboard send grade');
     expect(response.headers.get('Cache-Control')).toBeNull();
-    expect(mockFromFn).not.toHaveBeenCalledWith('leaderboard_sends');
   });
 });
 
@@ -262,15 +263,16 @@ describe('POST /api/public/leaderboard — nickname is saved last', () => {
       { wall: 'W2', grades: { V3: 1 } },
     ] });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ sends_count: 3, points_earned: 75 });
+    expect(await response.json()).toMatchObject({ sends_count: 3, points_earned: 180 });
     const submissions = inserted.leaderboard_submissions;
     expect(submissions.map(s => [s.wall, s.grades, s.points])).toEqual([
-      ['W1', { V3: 2 }, 50], ['W2', { V3: 1 }, 25],
+      ['W1', { V3: 2 }, 120], ['W2', { V3: 1 }, 60],
     ]);
     expect(inserted.leaderboard_signature_images.map(i => i.submission_id)).toEqual(submissions.map(s => s.id));
     expect(inserted.leaderboard_sends.map(s => [s.wall, s.submission_id])).toEqual([
       ['W1', submissions[0].id], ['W1', submissions[0].id], ['W2', submissions[1].id],
     ]);
+    expect(inserted.leaderboard_sends.map(s => s.points)).toEqual([60, 60, 60]);
     for (const s of submissions) {
       expect(verifySubmission({
         submissionId: s.id, customerId: s.customer_id, wall: s.wall, grades: s.grades,

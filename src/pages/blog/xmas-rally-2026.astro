@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout-landing-page.astro';
+import { GRADE_POINTS } from '../../lib/leaderboard-grades';
 ---
 
 <style is:global>
@@ -39,6 +40,7 @@ import Layout from '../../layouts/Layout-landing-page.astro';
 
     <section style="margin-top:24px;">
       <h2 style="font-size:24px;">Rally rules</h2>
+      <p><strong>Points per send:</strong> {Object.entries(GRADE_POINTS).map(([grade, points]) => `${grade}: ${points}`).join(' · ')}.</p>
       <ol style="padding-left:24px;">
         <li style="margin-bottom:8px;">Each unique climb can count toward points once only.</li>
         <li style="margin-bottom:8px;">One wall reset is scheduled during the rally. New climbs set after the reset will be eligible for points.</li>
