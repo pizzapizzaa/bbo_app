@@ -123,7 +123,7 @@ describe('getWallAvailability', () => {
     const sendsBuilder = makeBuilder({ data: sends, error: null });
     mockFromFn.mockImplementation((table: string) => {
       if (table === 'wall_resets') return makeBuilder({ data: reset, error: null });
-      if (table === 'leaderboard_sends') return sendsBuilder;
+      if (table === 'leaderboard_effective_sends') return sendsBuilder;
       return makeBuilder();
     });
     return sendsBuilder;

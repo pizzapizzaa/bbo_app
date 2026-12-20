@@ -26,7 +26,7 @@ export function scoreLeaderboardSends(sends: { customer_id: string; grade: strin
 
 export async function fetchLeaderboardTotals(start: string | null = null, end: string | null = null) {
   const result = await fetchAllPages((from, to) => {
-    let query = db.from('leaderboard_sends').select('customer_id, grade, submission_id').order('id');
+    let query = db.from('leaderboard_effective_sends').select('customer_id, grade, submission_id').eq('removed', false).order('id');
     if (start) query = query.gte('logged_at', start);
     if (end) query = query.lt('logged_at', end);
     return query.range(from, to);

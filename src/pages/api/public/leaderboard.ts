@@ -144,8 +144,7 @@ export const GET: APIRoute = async ({ url }) => {
   });
 
   const response = json({ leaderboard });
-  if (!url.search) response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
-  else response.headers.set('Cache-Control', 'no-store');
+  response.headers.set('Cache-Control', 'no-store');
   return response;
 };
 

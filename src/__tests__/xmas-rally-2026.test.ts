@@ -123,7 +123,7 @@ describe('Xmas Rally public leaderboard', () => {
     mockFrom.mockImplementation((table: string) => {
       const data = table === 'xmas_rally_2026_participants'
         ? [{ customer_id: A, category: 'open', division: 'male' }, { customer_id: B, category: 'open', division: 'male' }]
-        : table === 'leaderboard_sends'
+        : table === 'leaderboard_effective_sends'
           ? [{ customer_id: A, grade: 'V1', points: 15, submission_id: 's' }, { customer_id: A, grade: 'V0', points: 10, submission_id: null }]
           : [{ customer_id: A, nickname: 'Alice' }, { customer_id: B, nickname: 'Bob' }];
       const builder = makeBuilder({ data, error: null });
@@ -158,7 +158,7 @@ describe('Xmas Rally public leaderboard', () => {
     const registrationQuery = makeBuilder({ data: registrations, error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === 'xmas_rally_2026_participants') return registrationQuery;
-      const data = table === 'leaderboard_sends'
+      const data = table === 'leaderboard_effective_sends'
         ? [{ customer_id: A, grade: 'V2', submission_id: 's' }, { customer_id: C, grade: 'V1', submission_id: null }]
         : [{ customer_id: C, nickname: 'Rockstar' }];
       const builder = makeBuilder({ data, error: null });
@@ -187,7 +187,7 @@ describe('Xmas Rally public leaderboard', () => {
     let sends = [{ customer_id: A, grade: 'V0', submission_id: 's' }];
     mockFrom.mockImplementation((table: string) => {
       const builder = makeBuilder({
-        data: table === 'xmas_rally_2026_participants' ? registrations : table === 'leaderboard_sends' ? sends : [], error: null,
+        data: table === 'xmas_rally_2026_participants' ? registrations : table === 'leaderboard_effective_sends' ? sends : [], error: null,
       });
       builder.lt = vi.fn().mockReturnValue(builder);
       return builder;

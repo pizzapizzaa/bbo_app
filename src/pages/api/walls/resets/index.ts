@@ -31,11 +31,13 @@ export const GET: APIRoute = async () => {
   const current = await Promise.all(WALLS.map(async wall => {
     const reset = await getCurrentReset(wall);
     if (!reset) return { wall, resetId: null, sendsLogged: 0 };
-    const { count } = await db
-      .from('leaderboard_sends')
+    const { count, error: countError } = await db
+      .from('leaderboard_effective_sends')
       .select('id', { count: 'exact', head: true })
+      .eq('removed', false)
       .eq('wall', wall)
       .gte('logged_at', reset.closes_at);
+    if (countError) throw new Error(countError.message);
     return { wall, resetId: reset.id, sendsLogged: count ?? 0 };
   }));
 

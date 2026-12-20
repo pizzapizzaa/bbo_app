@@ -1,0 +1,240 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+---
+
+<MainLayout title="Leaderboard sends" activePage="xmas-rally-2026" adminOnly={true}>
+  <div class="mx-auto max-w-4xl space-y-6">
+    <div>
+      <a href="/pos/xmas-rally-2026" class="text-sm font-semibold text-orange-700 underline">← Rally registration</a>
+      <h2 class="mt-2 text-xl font-semibold text-gray-900">Leaderboard sends</h2>
+      <p class="mt-1 text-sm text-gray-600">View and correct sends for any customer on every wall. Changes affect shared scores and wall availability. Signed originals are kept for audit; changed sends are unsigned unless restored to their original values.</p>
+      <p class="mt-1 text-sm text-gray-600">The regular leaderboard displays customers with a leaderboard nickname. The rally displays registered participants and counts only sends during the event.</p>
+      <p class="mt-1 text-sm text-gray-600">Times are in Vietnam time. Admin-added sends bypass current wall limits and require a reason.</p>
+    </div>
+    <div class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <label class="block text-sm font-medium text-gray-700">Search customers
+        <input id="customer-filter" type="search" placeholder="Customer name" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+      </label>
+      <label class="block text-sm font-medium text-gray-700">Customer
+        <select id="send-customer" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2">
+          <option value="">Select a customer</option>
+        </select>
+      </label>
+      <p id="send-summary" class="text-sm text-gray-600"></p>
+    </div>
+    <form id="add-send" class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h3 class="font-semibold text-gray-900">Add sends across walls</h3>
+      <p class="text-sm text-gray-600">Enter the number of sends for each wall and grade, up to 50 per cell. Scroll sideways to see every grade.</p>
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-sm">
+          <caption class="sr-only">Number of sends by wall and grade</caption>
+          <thead><tr id="batch-head"><th scope="col" class="border border-gray-200 p-2 text-left">Wall</th></tr></thead>
+          <tbody id="batch-grid"></tbody>
+        </table>
+      </div>
+      <p id="batch-total" class="text-sm font-medium text-gray-700" aria-live="polite">0 sends, 0 points</p>
+      <label class="block text-sm font-medium text-gray-700">Date and time for all sends (Vietnam)
+        <input name="logged_at" type="datetime-local" required class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+      </label>
+      <label class="block text-sm font-medium text-gray-700">Reason
+        <input name="reason" required maxlength="1000" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+      </label>
+      <button type="submit" class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700">Add sends</button>
+    </form>
+    <p id="send-status" role="status" aria-live="polite" class="hidden rounded-lg border px-4 py-3 text-sm"></p>
+    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h3 class="mb-3 font-semibold text-gray-900">All sends</h3>
+      <div id="send-list" class="space-y-3" aria-live="polite">Select a customer.</div>
+    </section>
+  </div>
+</MainLayout>
+
+<script>
+  import { GRADE_POINTS, WALL_NAMES } from '../../lib/leaderboard-grades';
+  import { RALLY_CUTOFF, RALLY_START } from '../../lib/xmas-rally-2026';
+
+  type Customer = { id: string; full_name: string };
+  type Send = { id: string; customer_id: string; wall: string; grade: string; logged_at: string;
+    submission_id: string | null; removed: boolean; correction_reason: string | null;
+    corrected_by: string | null; corrected_at: string | null };
+  declare const apiFetch: (url: string, options?: RequestInit) => Promise<Response>;
+  const filter = document.querySelector<HTMLInputElement>('#customer-filter')!;
+  const customer = document.querySelector<HTMLSelectElement>('#send-customer')!;
+  const summary = document.querySelector<HTMLParagraphElement>('#send-summary')!;
+  const list = document.querySelector<HTMLDivElement>('#send-list')!;
+  const status = document.querySelector<HTMLParagraphElement>('#send-status')!;
+  const addForm = document.querySelector<HTMLFormElement>('#add-send')!;
+  const batchHead = document.querySelector<HTMLTableRowElement>('#batch-head')!;
+  const batchGrid = document.querySelector<HTMLTableSectionElement>('#batch-grid')!;
+  const batchTotal = document.querySelector<HTMLParagraphElement>('#batch-total')!;
+  let customers: Customer[] = [];
+  let sends: Send[] = [];
+
+  function showStatus(message: string, error = false) {
+    status.textContent = message;
+    status.className = `rounded-lg border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-800'}`;
+  }
+  async function api(url: string, options?: RequestInit) {
+    const response = await apiFetch(url, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  }
+  function options(select: HTMLSelectElement, values: { value: string; label: string }[], selected = '') {
+    select.replaceChildren(...values.map(({ value, label }) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      option.selected = value === selected;
+      return option;
+    }));
+  }
+  const walls = WALL_NAMES.map(wall => ({ value: wall.code, label: `${wall.code} - ${wall.name}` }));
+  const grades = Object.keys(GRADE_POINTS).map(grade => ({ value: grade, label: `${grade} (${GRADE_POINTS[grade]} pts)` }));
+  function gymInput(iso: string) {
+    return new Date(Date.parse(iso) + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  }
+  function renderCustomers(selected = customer.value) {
+    const term = filter.value.trim().toLocaleLowerCase();
+    const withRecords = new Set(sends.map(send => send.customer_id));
+    const matches = customers.filter(row => row.full_name.toLocaleLowerCase().includes(term) || row.id === selected)
+      .sort((a, b) => Number(withRecords.has(b.id)) - Number(withRecords.has(a.id)) || a.full_name.localeCompare(b.full_name));
+    options(customer, [{ value: '', label: 'Select a customer' }, ...matches.map(row => ({
+      value: row.id, label: `${row.full_name}${withRecords.has(row.id) ? ' (has sends)' : ''}`,
+    }))], selected);
+  }
+  function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  }
+  async function saveSend(payload: object) {
+    await api('/api/leaderboard/sends', { method: 'POST', body: JSON.stringify(payload) });
+    try {
+      await load();
+      showStatus('Sends saved. Leaderboard scores now use the updated records.');
+    } catch (error) {
+      console.error('Could not reload sends after saving:', error);
+      addForm.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach(input => { input.disabled = true; });
+      list.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.disabled = true; });
+      showStatus('Saved, but the list could not be refreshed. Refresh the page before making more changes.', true);
+      return false;
+    }
+    return true;
+  }
+  function renderSends() {
+    list.replaceChildren();
+    const mine = sends.filter(send => send.customer_id === customer.value)
+      .sort((a, b) => b.logged_at.localeCompare(a.logged_at));
+    const active = mine.filter(send => !send.removed);
+    const rally = active.filter(send => Date.parse(send.logged_at) >= Date.parse(RALLY_START)
+      && Date.parse(send.logged_at) < Date.parse(RALLY_CUTOFF));
+    const points = (rows: Send[]) => rows.reduce((total, send) => total + GRADE_POINTS[send.grade], 0);
+    summary.textContent = customer.value
+      ? `All time: ${active.length} sends, ${points(active)} points. Xmas Rally: ${rally.length} sends, ${points(rally)} points. Rally scores include registered participants only.`
+      : '';
+    if (!customer.value || !mine.length) {
+      list.textContent = customer.value ? 'No sends recorded for this customer.' : 'Select a customer.';
+      return;
+    }
+    for (const send of mine) {
+      const form = element('form', 'space-y-2 rounded-lg border border-gray-200 p-3');
+      const heading = element('p', 'text-sm font-semibold text-gray-800',
+        `${send.removed ? 'Removed: ' : ''}${send.wall} · ${send.grade} · ${gymInput(send.logged_at).replace('T', ' ')}${send.submission_id ? ' · Signed' : ' · Unsigned'}`);
+      form.append(heading);
+      if (send.corrected_at) form.append(element('p', 'text-xs text-gray-600', `Last correction by ${send.corrected_by}: ${send.correction_reason}`));
+      const grid = element('div', 'grid gap-2 sm:grid-cols-3');
+      const wall = element('select', 'rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm');
+      const grade = element('select', 'rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm');
+      wall.setAttribute('aria-label', 'Wall'); grade.setAttribute('aria-label', 'Grade');
+      options(wall, walls, send.wall); options(grade, grades, send.grade);
+      const date = element('input', 'rounded-lg border border-gray-300 px-2 py-2 text-sm');
+      date.type = 'datetime-local'; date.required = true; date.value = gymInput(send.logged_at);
+      date.setAttribute('aria-label', 'Date and time in Vietnam');
+      grid.append(wall, grade, date);
+      const reason = element('input', 'w-full rounded-lg border border-gray-300 px-2 py-2 text-sm');
+      reason.placeholder = 'Reason for this correction'; reason.required = true; reason.maxLength = 1000;
+      reason.setAttribute('aria-label', 'Reason for this correction');
+      const buttons = element('div', 'flex gap-4 text-sm font-semibold');
+      const save = element('button', 'text-orange-700 underline', 'Save changes'); save.type = 'submit';
+      const remove = element('button', 'text-red-700 underline', send.removed ? 'Restore' : 'Remove'); remove.type = 'button';
+      const submit = async (removed: boolean) => {
+        if (!form.reportValidity()) return;
+        if (!confirm(`${removed ? 'Remove' : send.removed ? 'Restore' : 'Save changes to'} this send? Both leaderboards will be affected.`)) return;
+        save.disabled = true; remove.disabled = true;
+        try {
+          await saveSend({ send_id: send.id, customer_id: send.customer_id, wall: wall.value, grade: grade.value,
+            logged_at: date.value === gymInput(send.logged_at) ? send.logged_at : date.value, removed, reason: reason.value });
+        } catch (error) {
+          showStatus(error instanceof Error ? error.message : 'Could not save send.', true);
+          save.disabled = false; remove.disabled = false;
+        }
+      };
+      form.addEventListener('submit', event => { event.preventDefault(); void submit(send.removed); });
+      remove.addEventListener('click', () => void submit(!send.removed));
+      buttons.append(save, remove); form.append(grid, reason, buttons); list.append(form);
+    }
+  }
+  async function load() {
+    const data = await api('/api/leaderboard/sends') as { customers: Customer[]; sends: Send[] };
+    customers = data.customers;
+    sends = data.sends;
+    renderCustomers();
+    renderSends();
+  }
+  for (const grade of grades) {
+    const heading = element('th', 'border border-gray-200 p-2 text-center', grade.value);
+    heading.scope = 'col';
+    batchHead.append(heading);
+  }
+  for (const wall of walls) {
+    const row = document.createElement('tr');
+    const heading = element('th', 'whitespace-nowrap border border-gray-200 p-2 text-left', wall.label);
+    heading.scope = 'row';
+    row.append(heading);
+    for (const grade of grades) {
+      const cell = element('td', 'border border-gray-200 p-1');
+      const input = element('input', 'w-16 rounded border border-gray-300 px-2 py-1 text-center');
+      input.type = 'number'; input.min = '0'; input.max = '50'; input.step = '1';
+      input.placeholder = '0'; input.dataset.wall = wall.value; input.dataset.grade = grade.value;
+      input.setAttribute('aria-label', `${wall.label}, ${grade.value} sends`);
+      cell.append(input); row.append(cell);
+    }
+    batchGrid.append(row);
+  }
+  batchGrid.addEventListener('input', () => {
+    let count = 0, points = 0;
+    for (const input of batchGrid.querySelectorAll<HTMLInputElement>('input')) {
+      const value = Number(input.value);
+      if (!input.validity.valid || !Number.isInteger(value) || value <= 0) continue;
+      count += value;
+      points += value * GRADE_POINTS[input.dataset.grade!];
+    }
+    batchTotal.textContent = `${count} sends, ${points} points`;
+  });
+  (addForm.elements.namedItem('logged_at') as HTMLInputElement).value = gymInput(new Date().toISOString());
+  filter.addEventListener('input', () => renderCustomers());
+  customer.addEventListener('change', renderSends);
+  addForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!customer.value) { showStatus('Select a customer first.', true); return; }
+    const data = new FormData(addForm);
+    const batch = Array.from(batchGrid.querySelectorAll<HTMLInputElement>('input'))
+      .filter(input => Number(input.value) > 0)
+      .map(input => ({ wall: input.dataset.wall, grade: input.dataset.grade, count: Number(input.value) }));
+    if (!batch.length) { showStatus('Enter at least one send in the grid.', true); return; }
+    const button = addForm.querySelector<HTMLButtonElement>('button')!;
+    button.disabled = true;
+    try {
+      const refreshed = await saveSend({ customer_id: customer.value, sends: batch, logged_at: data.get('logged_at'), reason: data.get('reason') });
+      (addForm.elements.namedItem('reason') as HTMLInputElement).value = '';
+      batchGrid.querySelectorAll<HTMLInputElement>('input').forEach(input => { input.value = ''; });
+      batchTotal.textContent = '0 sends, 0 points';
+      if (!refreshed) return;
+    } catch (error) {
+      showStatus(error instanceof Error ? error.message : 'Could not add send.', true);
+    } finally { if (!addForm.querySelector<HTMLInputElement>('input:disabled')) button.disabled = false; }
+  });
+  load().catch(error => { list.textContent = 'Could not load sends.'; showStatus(error instanceof Error ? error.message : 'Could not load sends.', true); });
+</script>

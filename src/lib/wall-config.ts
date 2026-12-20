@@ -11,6 +11,7 @@
  */
 
 import { db } from './db';
+import { fetchAllPages } from './paginate';
 import { isValidDate, MAX_TEXT } from './validate';
 
 export const WALLS  = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'] as const;
@@ -165,12 +166,15 @@ export async function getWallAvailability(
   if (!reset) return null;
 
   // Sends this customer logged on this wall since it was last closed for setting
-  const { data: sends } = await db
-    .from('leaderboard_sends')
+  const { data: sends, error } = await fetchAllPages((from, to) => db
+    .from('leaderboard_effective_sends')
     .select('grade')
+    .eq('removed', false)
     .eq('customer_id', customerId)
     .eq('wall', wall)
-    .gte('logged_at', reset.closes_at);
+    .gte('logged_at', reset.closes_at)
+    .order('id').range(from, to));
+  if (error) throw new Error(`Could not load wall sends: ${error.message}`);
 
   const sentCounts: Record<string, number> = {};
   for (const row of sends ?? []) {
