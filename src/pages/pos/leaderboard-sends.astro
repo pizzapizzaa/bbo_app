@@ -23,8 +23,8 @@ import MainLayout from '../../layouts/MainLayout.astro';
       <p id="send-summary" class="text-sm text-gray-600"></p>
     </div>
     <form id="add-send" class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <h3 class="font-semibold text-gray-900">Add sends across walls</h3>
-      <p class="text-sm text-gray-600">Enter the number of sends for each wall and grade, up to 50 per cell. Scroll sideways to see every grade.</p>
+      <h3 class="font-semibold text-gray-900">Edit sends across walls</h3>
+      <p class="text-sm text-gray-600">The table shows all active sends for the selected customer. Edit the totals to add or remove sends. Reductions remove the newest sends first; review them before saving. Scroll sideways to see every grade.</p>
       <div class="overflow-x-auto">
         <table class="w-full border-collapse text-sm">
           <caption class="sr-only">Number of sends by wall and grade</caption>
@@ -33,13 +33,13 @@ import MainLayout from '../../layouts/MainLayout.astro';
         </table>
       </div>
       <p id="batch-total" class="text-sm font-medium text-gray-700" aria-live="polite">0 sends, 0 points</p>
-      <label class="block text-sm font-medium text-gray-700">Date and time for all sends (Vietnam)
+      <label class="block text-sm font-medium text-gray-700">Date and time for new sends (Vietnam)
         <input name="logged_at" type="datetime-local" required class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
       </label>
       <label class="block text-sm font-medium text-gray-700">Reason
         <input name="reason" required maxlength="1000" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
       </label>
-      <button type="submit" class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700">Add sends</button>
+      <button type="submit" class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700">Save table</button>
     </form>
     <p id="send-status" role="status" aria-live="polite" class="hidden rounded-lg border px-4 py-3 text-sm"></p>
     <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -52,6 +52,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
 <script>
   import { GRADE_POINTS, WALL_NAMES } from '../../lib/leaderboard-grades';
   import { RALLY_CUTOFF, RALLY_START } from '../../lib/xmas-rally-2026';
+  import { gridChanges, sendsByCell } from '../../scripts/leaderboard/admin-grid';
 
   type Customer = { id: string; full_name: string };
   type Send = { id: string; customer_id: string; wall: string; grade: string; logged_at: string;
@@ -69,6 +70,8 @@ import MainLayout from '../../layouts/MainLayout.astro';
   const batchTotal = document.querySelector<HTMLParagraphElement>('#batch-total')!;
   let customers: Customer[] = [];
   let sends: Send[] = [];
+  let selectedCustomer = '';
+  let refreshFailed = false;
 
   function showStatus(message: string, error = false) {
     status.textContent = message;
@@ -110,24 +113,48 @@ import MainLayout from '../../layouts/MainLayout.astro';
     return node;
   }
   async function saveSend(payload: object) {
-    await api('/api/leaderboard/sends', { method: 'POST', body: JSON.stringify(payload) });
+    customer.disabled = true;
+    batchGrid.querySelectorAll<HTMLInputElement>('input').forEach(input => { input.disabled = true; });
+    list.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.disabled = true; });
+    try {
+      await api('/api/leaderboard/sends', { method: 'POST', body: JSON.stringify(payload) });
+    } catch (error) {
+      customer.disabled = false;
+      batchGrid.querySelectorAll<HTMLInputElement>('input').forEach(input => { input.disabled = !customer.value; });
+      list.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.disabled = false; });
+      throw error;
+    }
     try {
       await load();
       showStatus('Sends saved. Leaderboard scores now use the updated records.');
     } catch (error) {
+      refreshFailed = true;
       console.error('Could not reload sends after saving:', error);
       addForm.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach(input => { input.disabled = true; });
       list.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.disabled = true; });
       showStatus('Saved, but the list could not be refreshed. Refresh the page before making more changes.', true);
       return false;
     }
+    customer.disabled = false;
     return true;
+  }
+  function currentGridChanges(customerId: string) {
+    return gridChanges(sendsByCell(sends, customerId), Array.from(batchGrid.querySelectorAll<HTMLInputElement>('input'))
+      .map(input => ({ wall: input.dataset.wall!, grade: input.dataset.grade!, count: Number(input.value) })));
   }
   function renderSends() {
     list.replaceChildren();
     const mine = sends.filter(send => send.customer_id === customer.value)
       .sort((a, b) => b.logged_at.localeCompare(a.logged_at));
     const active = mine.filter(send => !send.removed);
+    const cells = sendsByCell(sends, customer.value);
+    for (const input of batchGrid.querySelectorAll<HTMLInputElement>('input')) {
+      const count = cells.get(`${input.dataset.wall}:${input.dataset.grade}`)?.length ?? 0;
+      input.value = String(count);
+      input.max = String(count + 50);
+      input.disabled = !customer.value;
+    }
+    updateBatchTotal();
     const rally = active.filter(send => Date.parse(send.logged_at) >= Date.parse(RALLY_START)
       && Date.parse(send.logged_at) < Date.parse(RALLY_CUTOFF));
     const points = (rows: Send[]) => rows.reduce((total, send) => total + GRADE_POINTS[send.grade], 0);
@@ -161,6 +188,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
       const remove = element('button', 'text-red-700 underline', send.removed ? 'Restore' : 'Remove'); remove.type = 'button';
       const submit = async (removed: boolean) => {
         if (!form.reportValidity()) return;
+        if (currentGridChanges(customer.value).length && !confirm('Saving this send will discard unsaved table changes. Continue?')) return;
         if (!confirm(`${removed ? 'Remove' : send.removed ? 'Restore' : 'Save changes to'} this send? Both leaderboards will be affected.`)) return;
         save.disabled = true; remove.disabled = true;
         try {
@@ -196,14 +224,14 @@ import MainLayout from '../../layouts/MainLayout.astro';
     for (const grade of grades) {
       const cell = element('td', 'border border-gray-200 p-1');
       const input = element('input', 'w-16 rounded border border-gray-300 px-2 py-1 text-center');
-      input.type = 'number'; input.min = '0'; input.max = '50'; input.step = '1';
+      input.type = 'number'; input.min = '0'; input.step = '1'; input.required = true; input.disabled = true;
       input.placeholder = '0'; input.dataset.wall = wall.value; input.dataset.grade = grade.value;
       input.setAttribute('aria-label', `${wall.label}, ${grade.value} sends`);
       cell.append(input); row.append(cell);
     }
     batchGrid.append(row);
   }
-  batchGrid.addEventListener('input', () => {
+  function updateBatchTotal() {
     let count = 0, points = 0;
     for (const input of batchGrid.querySelectorAll<HTMLInputElement>('input')) {
       const value = Number(input.value);
@@ -212,29 +240,40 @@ import MainLayout from '../../layouts/MainLayout.astro';
       points += value * GRADE_POINTS[input.dataset.grade!];
     }
     batchTotal.textContent = `${count} sends, ${points} points`;
-  });
+  }
+  batchGrid.addEventListener('input', updateBatchTotal);
   (addForm.elements.namedItem('logged_at') as HTMLInputElement).value = gymInput(new Date().toISOString());
   filter.addEventListener('input', () => renderCustomers());
-  customer.addEventListener('change', renderSends);
+  customer.addEventListener('change', () => {
+    if (selectedCustomer && currentGridChanges(selectedCustomer).length
+      && !confirm('Discard unsaved table changes and switch customers?')) {
+      customer.value = selectedCustomer;
+      return;
+    }
+    selectedCustomer = customer.value;
+    renderSends();
+  });
   addForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!customer.value) { showStatus('Select a customer first.', true); return; }
     const data = new FormData(addForm);
-    const batch = Array.from(batchGrid.querySelectorAll<HTMLInputElement>('input'))
-      .filter(input => Number(input.value) > 0)
-      .map(input => ({ wall: input.dataset.wall, grade: input.dataset.grade, count: Number(input.value) }));
-    if (!batch.length) { showStatus('Enter at least one send in the grid.', true); return; }
+    const cells = sendsByCell(sends, customer.value);
+    const changes = currentGridChanges(customer.value);
+    if (!changes.length) { showStatus('There are no changes to save.', true); return; }
+    const removed = changes.flatMap(change => (cells.get(`${change.wall}:${change.grade}`) ?? [])
+      .filter(send => change.remove_ids.includes(send.id)));
+    if (removed.length) {
+      const details = removed.map(send => `${send.wall} ${send.grade} - ${gymInput(send.logged_at).replace('T', ' ')}`).join('\n');
+      if (!confirm(`The newest sends below will be removed. Dates are Vietnam time. To remove different sends, use the individual list instead.\n\n${details}\n\nContinue?`)) return;
+    }
     const button = addForm.querySelector<HTMLButtonElement>('button')!;
     button.disabled = true;
     try {
-      const refreshed = await saveSend({ customer_id: customer.value, sends: batch, logged_at: data.get('logged_at'), reason: data.get('reason') });
+      await saveSend({ customer_id: customer.value, grid: changes, logged_at: data.get('logged_at'), reason: data.get('reason') });
       (addForm.elements.namedItem('reason') as HTMLInputElement).value = '';
-      batchGrid.querySelectorAll<HTMLInputElement>('input').forEach(input => { input.value = ''; });
-      batchTotal.textContent = '0 sends, 0 points';
-      if (!refreshed) return;
     } catch (error) {
-      showStatus(error instanceof Error ? error.message : 'Could not add send.', true);
-    } finally { if (!addForm.querySelector<HTMLInputElement>('input:disabled')) button.disabled = false; }
+      showStatus(error instanceof Error ? error.message : 'Could not save sends.', true);
+    } finally { if (!refreshFailed) button.disabled = false; }
   });
   load().catch(error => { list.textContent = 'Could not load sends.'; showStatus(error instanceof Error ? error.message : 'Could not load sends.', true); });
 </script>

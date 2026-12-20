@@ -39,7 +39,7 @@ export const POST: APIRoute = async ({ request }) => {
   let body: unknown;
   try { body = await request.json(); } catch { return badRequest('Invalid JSON.'); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid send.');
-  const { send_id, customer_id, wall, grade, logged_at, removed, reason, sends } = body as Record<string, unknown>;
+  const { send_id, customer_id, wall, grade, logged_at, removed, reason, sends, grid } = body as Record<string, unknown>;
   if (typeof customer_id !== 'string' || !isValidUUID(customer_id)) return badRequest('Select a customer.');
   const iso = typeof logged_at === 'string'
     ? /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.exec(logged_at)
@@ -51,6 +51,39 @@ export const POST: APIRoute = async ({ request }) => {
   if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 1000)
     return badRequest('Enter a reason of up to 1000 characters.');
   try {
+    if (grid !== undefined) {
+      if (!Array.isArray(grid) || grid.length < 1 || grid.length > 54) return badRequest('Enter valid table changes.');
+      const cells = new Set<string>();
+      const ids = new Set<string>();
+      for (const entry of grid) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return badRequest('Invalid table entry.');
+        const { wall, grade, previous, count, remove_ids } = entry as Record<string, unknown>;
+        if (typeof wall !== 'string' || !isWall(wall) || typeof grade !== 'string'
+          || !(GRADES as readonly string[]).includes(grade)
+          || typeof previous !== 'number' || !Number.isSafeInteger(previous) || previous < 0
+          || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0 || count - previous > 50
+          || count === previous || !Array.isArray(remove_ids) || remove_ids.length !== Math.max(0, previous - count))
+          return badRequest('Invalid table entry.');
+        const key = `${wall}:${grade}`;
+        if (cells.has(key)) return badRequest('Each wall and grade may appear only once.');
+        cells.add(key);
+        for (const id of remove_ids) {
+          if (typeof id !== 'string' || !isValidUUID(id) || ids.has(id)) return badRequest('Invalid send selection.');
+          ids.add(id);
+        }
+      }
+      const { data, error } = await db.rpc('admin_set_leaderboard_grid', {
+        p_customer_id: customer_id, p_grid: grid, p_logged_at: date,
+        p_reason: reason.trim(), p_actor: auth.username,
+      });
+      if (error?.message === 'Leaderboard sends changed. Refresh and try again.') {
+        return new Response(JSON.stringify({ error: error.message }), {
+          status: 409, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (error) return serverError(error);
+      return ok({ count: data });
+    }
     if (sends !== undefined) {
       if (!Array.isArray(sends) || sends.length < 1 || sends.length > 54) return badRequest('Enter at least one valid send.');
       const seen = new Set<string>();

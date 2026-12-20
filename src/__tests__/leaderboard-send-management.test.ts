@@ -86,6 +86,29 @@ describe('admin leaderboard send management', () => {
     });
   });
 
+  it('saves increases and selected removals in a single grid transaction', async () => {
+    const grid = [
+      { wall: 'W1', grade: 'V0', previous: 1, count: 0, remove_ids: [send] },
+      { wall: 'W6', grade: 'V8', previous: 2, count: 4, remove_ids: [] },
+    ];
+    mockRpc.mockResolvedValue({ data: 3, error: null });
+    const response = await POST(context('POST', { customer_id: customer, grid, logged_at: valid.logged_at, reason: 'Correct sends' }));
+    expect(await response.json()).toEqual({ count: 3 });
+    expect(mockRpc).toHaveBeenCalledWith('admin_set_leaderboard_grid', {
+      p_customer_id: customer, p_grid: grid, p_logged_at: '2026-12-20T08:30:00.000Z',
+      p_reason: 'Correct sends', p_actor: 'admin',
+    });
+  });
+
+  it('rejects invalid grid removals and reports stale counts', async () => {
+    const entry = { wall: 'W1', grade: 'V0', previous: 2, count: 1, remove_ids: [] };
+    const payload = { customer_id: customer, grid: [entry], logged_at: valid.logged_at, reason: 'Correction' };
+    expect((await POST(context('POST', payload))).status).toBe(400);
+    expect(mockRpc).not.toHaveBeenCalled();
+    mockRpc.mockResolvedValue({ data: null, error: { message: 'Leaderboard sends changed. Refresh and try again.' } });
+    expect((await POST(context('POST', { ...payload, grid: [{ ...entry, remove_ids: [send] }] }))).status).toBe(409);
+  });
+
   it.each([
     [], [{ wall: 'W1', grade: 'V0', count: 0 }], [{ wall: 'W1', grade: 'V0', count: 51 }],
     [{ wall: 'W1', grade: 'V0', count: 1.5 }], [{ wall: 'W7', grade: 'V0', count: 1 }],
