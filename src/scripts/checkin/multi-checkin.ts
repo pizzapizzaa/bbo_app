@@ -89,6 +89,11 @@ function initMultiCheckin() {
 	const now = new Date();
 	date.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 	time.value = now.toTimeString().slice(0, 5);
+	const refreshTimestamp = () => {
+		const selectedNow = new Date();
+		date.value = `${selectedNow.getFullYear()}-${String(selectedNow.getMonth() + 1).padStart(2, '0')}-${String(selectedNow.getDate()).padStart(2, '0')}`;
+		time.value = `${String(selectedNow.getHours()).padStart(2, '0')}:${String(selectedNow.getMinutes()).padStart(2, '0')}`;
+	};
 	const formatAmount = (amount: number) => `${amount.toLocaleString('en-US')} VND`;
 	const control = <ElementType extends HTMLElement>(card: Card, id: string) => card.root.querySelector(`[data-field="${id}"]`) as ElementType;
 	const value = (card: Card, id: string) => control<HTMLInputElement>(card, id).value;
@@ -402,7 +407,10 @@ function initMultiCheckin() {
 			checkbox.checked = cards.has(customer._id);
 			checkbox.disabled = busy || (cards.get(customer._id)?.state !== undefined && cards.get(customer._id)?.state !== 'draft');
 			checkbox.addEventListener('change', () => {
-				if (checkbox.checked) addCard(customer);
+				if (checkbox.checked) {
+					refreshTimestamp();
+					addCard(customer);
+				}
 				else { const card = cards.get(customer._id); if (card) removeCard(card); checkbox.checked = cards.has(customer._id); }
 				summary();
 			});
@@ -429,7 +437,12 @@ function initMultiCheckin() {
 		other.dataset.customerCommand = 'other';
 		other.className = 'w-full text-left px-3 py-3 border-t border-gray-600 text-sm text-gray-300 hover:bg-gray-700';
 		other.textContent = 'Add unregistered customer';
-		other.addEventListener('click', () => { const key = `other-${++sequence}`; addCard({ _id: key, 'Full Name': 'Other' }, key); summary(); });
+		other.addEventListener('click', () => {
+			refreshTimestamp();
+			const key = `other-${++sequence}`;
+			addCard({ _id: key, 'Full Name': 'Other' }, key);
+			summary();
+		});
 		results.append(other);
 		if (focusedId) Array.from(results.querySelectorAll<HTMLInputElement>('[data-customer-id]')).find((checkbox) => checkbox.dataset.customerId === focusedId)?.focus({ preventScroll: true });
 		if (focusedCommand) Array.from(results.querySelectorAll<HTMLButtonElement>('[data-customer-command]')).find((button) => button.dataset.customerCommand === focusedCommand)?.focus({ preventScroll: true });

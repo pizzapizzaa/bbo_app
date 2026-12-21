@@ -207,14 +207,16 @@ const PRICING_DATA = {
         <!-- Add-ons (collapsible) -->
         <div>
           <button type="button" onclick="toggleAddons()"
-                  class="w-full flex items-center justify-between text-sm font-medium text-gray-300 mb-1.5 focus:outline-none">
+                  class="w-full flex items-center justify-between min-h-[46px] px-3 py-2.5
+                         bg-gray-800 border border-gray-600 rounded-lg text-sm font-medium text-white
+                         hover:border-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-400">
             <span>Add-ons</span>
             <svg id="addons-chevron" class="w-4 h-4 transition-transform duration-200"
                  fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
             </svg>
           </button>
-          <div id="addons-body" class="hidden">
+          <div id="addons-body" class="hidden mt-1.5">
             <!-- One column per group in pricing.ts — gear you climb with on
                  the left, everything you consume on the right. Stacks to one
                  column on narrow screens so the desk tablet keeps full-width
@@ -281,14 +283,16 @@ const PRICING_DATA = {
         <!-- Discount (collapsible) -->
         <div>
           <button type="button" onclick="toggleDiscount()"
-                  class="w-full flex items-center justify-between text-sm font-medium text-gray-300 mb-1.5 focus:outline-none">
+                  class="w-full flex items-center justify-between min-h-[46px] px-3 py-2.5
+                         bg-gray-800 border border-gray-600 rounded-lg text-sm font-medium text-white
+                         hover:border-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-400">
             <span>Discount</span>
             <svg id="discount-chevron" class="w-4 h-4 transition-transform duration-200"
                  fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
             </svg>
           </button>
-          <div id="discount-body" class="hidden">
+          <div id="discount-body" class="hidden mt-1.5">
             <div class="bg-gray-800 border border-gray-600 rounded-lg px-3 py-2.5 space-y-2">
               <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
                 <input type="radio" name="discount" class="discount-rb accent-orange-500 w-4 h-4 cursor-pointer" value="" checked />
@@ -610,8 +614,11 @@ const PRICING_DATA = {
 
     $(document).ready(function () {
       var now   = new Date();
-      var today = now.toISOString().slice(0, 10);
-      var timeNow = now.toTimeString().slice(0, 5);
+      var today = String(now.getFullYear()) + '-' +
+        String(now.getMonth() + 1).padStart(2, '0') + '-' +
+        String(now.getDate()).padStart(2, '0');
+      var timeNow = String(now.getHours()).padStart(2, '0') + ':' +
+        String(now.getMinutes()).padStart(2, '0');
 
       document.getElementById('view-from').value             = today;
       document.getElementById('view-to').value               = today;
@@ -642,6 +649,20 @@ const PRICING_DATA = {
           hour: '2-digit', minute: '2-digit'
         });
       }
+    }
+
+    function refreshCheckinTimestamp() {
+      if (typeof _editingId !== 'undefined' && _editingId) return;
+      var now = new Date();
+      document.getElementById('f-checkin-date').value =
+        String(now.getFullYear()) + '-' +
+        String(now.getMonth() + 1).padStart(2, '0') + '-' +
+        String(now.getDate()).padStart(2, '0');
+      document.getElementById('f-checkin-time').value =
+        String(now.getHours()).padStart(2, '0') + ':' +
+        String(now.getMinutes()).padStart(2, '0');
+      updateTsPreview();
+      recalcAmount();
     }
 
     var customerLoadPromise = null;
@@ -1004,6 +1025,7 @@ const PRICING_DATA = {
 
     // ── Punch card: auto-select based on selected customer ───────────────────────
     function onCustomerSelected(name) {
+      refreshCheckinTimestamp();
       // Re-check any entered code — it may now be the customer's own.
       if (document.getElementById('f-referral-code').value.trim()) validateReferralCode();
       var customer = allCustomers.find(function (c) { return c['Full Name'] === name; });
@@ -1632,8 +1654,13 @@ const PRICING_DATA = {
       var amountOverridden = _amountIsOverridden();
 
       var now     = new Date();
-      var dateStr = document.getElementById('f-checkin-date').value || now.toISOString().slice(0, 10);
-      var timeStr = document.getElementById('f-checkin-time').value || now.toTimeString().slice(0, 5);
+      var dateStr = document.getElementById('f-checkin-date').value ||
+        String(now.getFullYear()) + '-' +
+        String(now.getMonth() + 1).padStart(2, '0') + '-' +
+        String(now.getDate()).padStart(2, '0');
+      var timeStr = document.getElementById('f-checkin-time').value ||
+        String(now.getHours()).padStart(2, '0') + ':' +
+        String(now.getMinutes()).padStart(2, '0');
 
       var btn = e.target.querySelector('[type="submit"]');
       btn.disabled = true;
@@ -1712,8 +1739,13 @@ const PRICING_DATA = {
       document.getElementById('f-notes').value = '';
       // Date+time back to now, ready for the next entry
       var n = new Date();
-      document.getElementById('f-checkin-date').value = n.toISOString().slice(0, 10);
-      document.getElementById('f-checkin-time').value = n.toTimeString().slice(0, 5);
+      document.getElementById('f-checkin-date').value =
+        String(n.getFullYear()) + '-' +
+        String(n.getMonth() + 1).padStart(2, '0') + '-' +
+        String(n.getDate()).padStart(2, '0');
+      document.getElementById('f-checkin-time').value =
+        String(n.getHours()).padStart(2, '0') + ':' +
+        String(n.getMinutes()).padStart(2, '0');
       updateTsPreview();
       updatePromoBanner();
     }
