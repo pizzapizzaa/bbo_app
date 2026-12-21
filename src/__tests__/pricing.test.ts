@@ -262,6 +262,17 @@ describe('computeCheckinAmount — automatic promotions', () => {
 });
 
 describe('computeCheckinAmount — arithmetic', () => {
+  it('takes exactly 5% off a base price, not 50%', () => {
+    const p = computeCheckinAmount({
+      date: ORDINARY,
+      checkin_type: 'Membership – 1 Month',
+      discount: 'referral',
+      referral: { discount_pct: 5, rental_discount_pct: 0 },
+    });
+    expect(p.amount).toBe(1_187_500);
+    expect(p.base_discount_pct).toBe(5);
+  });
+
   it('returns whole dong for every product under every fixed discount', () => {
     for (const t of CHECKIN_TYPES) {
       for (const d of ['', ...MANUAL_DISCOUNTS.map(m => m.id)]) {

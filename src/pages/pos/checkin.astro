@@ -1218,8 +1218,9 @@ const PRICING_DATA = {
       });
 
       if (!best) { el.classList.add('hidden'); return; }
-      el.textContent = 'Heads-up: the ' + best.label + ' option takes more off — ' +
-        _fmtVnd(best.value) + ' vs ' + _fmtVnd(codeTotal) + ' with this code. Only one discount applies.';
+      el.textContent = 'Alternative, not applied: ' + best.label +
+        ' would charge ' + _fmtVnd(best.value) + '. Your code currently charges ' +
+        _fmtVnd(codeTotal) + ' (' + (_referral.discount_pct || 0) + '% off). Only one discount applies.';
       el.classList.remove('hidden');
     }
 

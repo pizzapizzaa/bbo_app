@@ -126,7 +126,7 @@ function initMultiCheckin() {
 		const best = MANUAL_DISCOUNTS.map((entry) => ({ ...entry, amount: quote(card, entry.id).amount })).sort((first, second) => first.amount - second.amount)[0];
 		const warn = discount(card) === 'referral' && !!card.referral && best.amount < price.amount;
 		overlap.classList.toggle('hidden', !warn);
-		overlap.textContent = `${best.title} would charge ${formatAmount(best.amount)} instead.`;
+		overlap.textContent = `Alternative, not applied: ${best.title} would charge ${formatAmount(best.amount)}. Your code charges ${formatAmount(price.amount)} (${card.referral?.discount_pct ?? 0}% off).`;
 		control<HTMLSelectElement>(card, 'f-checkin-type').querySelectorAll('option').forEach((option) => {
 			if (option.value) option.textContent = `${option.value} (${formatAmount(checkinTypePrice(option.value, date.value))})`;
 		});
