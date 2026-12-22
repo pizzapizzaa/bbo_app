@@ -78,7 +78,7 @@ describe('Xmas Rally public leaderboard', () => {
     expect(response.headers.get('Location')).toBe('/xmas26?board');
   });
 
-  it('counts only registered climbers, within the Vietnam-time event window, in separate divisions', async () => {
+  it('counts registered climbers from the rally start without an end cutoff, in separate divisions', async () => {
     const registrations = [
       { customer_id: A, category: 'beginner', division: 'female' },
       { customer_id: B, category: 'beginner', division: 'female' },
@@ -90,6 +90,8 @@ describe('Xmas Rally public leaderboard', () => {
       { customer_id: A, grade: 'V0', logged_at: '2026-12-15T04:00:00.000Z', submission_id: 's' },
       { customer_id: A, grade: 'V1', logged_at: '2026-12-22T11:29:59.999Z', submission_id: null },
       { customer_id: A, grade: 'V7', logged_at: '2026-12-22T11:30:00.000Z', submission_id: 's' },
+      { customer_id: A, grade: 'V2', logged_at: '2026-12-22T16:59:59.999Z', submission_id: 's' },
+      { customer_id: A, grade: 'V3', logged_at: '2026-12-22T17:00:00.000Z', submission_id: 's' },
       { customer_id: B, grade: 'V1', logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
       { customer_id: C, grade: 'V3', logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
       { customer_id: D, grade: 'V7', logged_at: '2026-12-20T00:00:00.000Z', submission_id: 's' },
@@ -99,18 +101,18 @@ describe('Xmas Rally public leaderboard', () => {
       if (table === 'xmas_rally_2026_participants') return makeBuilder({ data: registrations, error: null });
       if (table === 'leaderboard_nicknames') return makeBuilder({ data: names, error: null });
       const b = makeBuilder();
-      let start = '', end = '';
+      let start = '';
       b.gte = vi.fn((_column: string, value: string) => { start = value; bounds.push(value); return b; });
-      b.lt = vi.fn((_column: string, value: string) => { end = value; bounds.push(value); return b; });
-      b.range = vi.fn(() => makeBuilder({ data: rows.filter(row => row.logged_at >= start && row.logged_at < end), error: null }));
+      b.lt = vi.fn((_column: string, value: string) => { bounds.push(value); return b; });
+      b.range = vi.fn(() => makeBuilder({ data: rows.filter(row => row.logged_at >= start), error: null }));
       return b;
     });
 
     const response = await publicBoard({} as any);
     const { rankings } = await response.json();
-    expect(bounds).toEqual(['2026-12-15T04:00:00.000Z', '2026-12-22T11:30:00.000Z']);
+    expect(bounds).toEqual(['2026-12-15T04:00:00.000Z']);
     expect(rankings.beginner.female).toEqual([
-      { rank: 1, nickname: 'Climber0', total: 30, sends: 2, signed: 1 },
+      { rank: 1, nickname: 'Climber0', total: 330, sends: 5, signed: 4 },
       { rank: 2, nickname: 'Climber1', total: 20, sends: 1, signed: 1 },
     ]);
     expect(rankings.open.male).toEqual([{ rank: 1, nickname: 'Climber2', total: 60, sends: 1, signed: 1 }]);

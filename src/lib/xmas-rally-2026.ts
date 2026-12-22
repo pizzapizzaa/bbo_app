@@ -1,7 +1,6 @@
 import type { LeaderboardTotal } from './leaderboard-totals';
 
 export const RALLY_START = '2026-12-15T04:00:00.000Z';
-export const RALLY_CUTOFF = '2026-12-22T11:30:00.000Z';
 
 export const RALLY_CATEGORIES = ['beginner', 'open'] as const;
 export const RALLY_DIVISIONS = ['male', 'female'] as const;

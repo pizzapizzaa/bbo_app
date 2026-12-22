@@ -8,7 +8,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
       <a href="/pos/xmas-rally-2026" class="text-sm font-semibold text-orange-700 underline">← Rally registration</a>
       <h2 class="mt-2 text-xl font-semibold text-gray-900">Leaderboard sends</h2>
       <p class="mt-1 text-sm text-gray-600">View and correct sends for any customer on every wall. Changes affect shared scores and wall availability. Signed originals are kept for audit; changed sends are unsigned unless restored to their original values.</p>
-      <p class="mt-1 text-sm text-gray-600">The regular leaderboard displays customers with a leaderboard nickname. The rally displays registered participants and counts only sends during the event.</p>
+      <p class="mt-1 text-sm text-gray-600">The regular leaderboard displays customers with a leaderboard nickname. The rally displays registered participants and counts sends from the rally start, with no end cutoff.</p>
       <p class="mt-1 text-sm text-gray-600">Times are in Vietnam time. Admin-added sends bypass current wall limits and require a reason.</p>
     </div>
     <div class="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -51,7 +51,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
 
 <script>
   import { GRADE_POINTS, WALL_NAMES } from '../../lib/leaderboard-grades';
-  import { RALLY_CUTOFF, RALLY_START } from '../../lib/xmas-rally-2026';
+  import { RALLY_START } from '../../lib/xmas-rally-2026';
   import { gridChanges, sendsByCell } from '../../scripts/leaderboard/admin-grid';
 
   type Customer = { id: string; full_name: string };
@@ -155,8 +155,7 @@ import MainLayout from '../../layouts/MainLayout.astro';
       input.disabled = !customer.value;
     }
     updateBatchTotal();
-    const rally = active.filter(send => Date.parse(send.logged_at) >= Date.parse(RALLY_START)
-      && Date.parse(send.logged_at) < Date.parse(RALLY_CUTOFF));
+    const rally = active.filter(send => Date.parse(send.logged_at) >= Date.parse(RALLY_START));
     const points = (rows: Send[]) => rows.reduce((total, send) => total + GRADE_POINTS[send.grade], 0);
     summary.textContent = customer.value
       ? `All time: ${active.length} sends, ${points(active)} points. Xmas Rally: ${rally.length} sends, ${points(rally)} points. Rally scores include registered participants only.`
