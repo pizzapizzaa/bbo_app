@@ -34,6 +34,10 @@
   background: rgba(251,248,241,.94);
 }
 .rally-group__heading { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: 0 0 1rem; }
+.rally-group__category {
+  color: #2e2824; font-family: var(--font-display); font-size: 1.05rem; font-weight: 800;
+  line-height: 1.2;
+}
 .rally-group__division {
   padding: .2rem .55rem; background: #17613e; color: #fff; border-radius: .2rem;
   font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; text-transform: uppercase;
@@ -59,6 +63,7 @@
 .board-mode .rally-grid { flex: 1; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .board-mode .rally-group { display: flex; flex-direction: column; min-height: 0; padding: .6rem; }
 .board-mode .rally-group__heading { margin-bottom: .5rem; }
+.board-mode .rally-group__category { font-size: .85rem; }
 .board-mode .rally-group__division { font-size: .95rem; }
 .board-mode .rally-list-wrap { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .board-mode .rally-list-wrap::-webkit-scrollbar { display: none; }

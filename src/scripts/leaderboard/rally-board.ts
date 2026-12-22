@@ -1,4 +1,4 @@
-import { combineRallyDivisions, RALLY_CATEGORIES, RALLY_DIVISIONS, type RallyDivision, type RallyEntry, type RallyRankings } from '../../lib/xmas-rally-2026';
+import { RALLY_CATEGORIES, RALLY_DIVISIONS, type RallyCategory, type RallyDivision, type RallyEntry, type RallyRankings } from '../../lib/xmas-rally-2026';
 
 export const boardMode = new URLSearchParams(location.search).has('board');
 
@@ -55,11 +55,11 @@ function renderEntry(entry: RallyEntry): HTMLLIElement {
 }
 
 function render(rankings: RallyRankings) {
-  const divisions = combineRallyDivisions(rankings);
   let climbers = 0, sends = 0, points = 0;
   for (const group of groups) {
+    const category = group.dataset.category as RallyCategory;
     const division = group.dataset.division as RallyDivision;
-    const entries = divisions[division];
+    const entries = rankings[category][division];
     const state = group.querySelector<HTMLElement>('.rally-group__state')!;
     const list = group.querySelector<HTMLOListElement>('.rally-list')!;
     state.hidden = entries.length > 0;
