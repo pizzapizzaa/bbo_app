@@ -1,0 +1,640 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+---
+
+<MainLayout title="Recurring Competition Registration" activePage="competition">
+  <div class="mx-auto max-w-4xl space-y-6">
+    <div class="space-y-4">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-orange-700">Recurring competition</p>
+          <h2 class="mt-1 text-2xl font-semibold text-gray-900">Competition management</h2>
+          <p class="mt-1 max-w-2xl text-sm leading-6 text-gray-600">
+            Register climbers, record publication status, and review complete standings.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="/competition" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">View public board</a>
+          <a href="/pos/leaderboard-sends" class="rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white hover:bg-orange-700">Manage sends</a>
+        </div>
+      </div>
+      <div class="grid gap-3 md:grid-cols-2">
+        <details class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" open>
+          <summary class="cursor-pointer font-semibold">Route verification</summary>
+          <p class="mt-2 leading-5">Verify each route and ensure it is logged only once per month, quarter, or year. The wall-reset tracker does not identify routes or deduplicate sends across months.</p>
+        </details>
+        <details class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800" open>
+          <summary class="cursor-pointer font-semibold">Publication privacy</summary>
+          <p class="mt-2 leading-5">Public standings remain private until staff records publication consent. This workflow stores staff confirmation only and is not a legal-compliance determination.</p>
+        </details>
+      </div>
+    </div>
+
+    <form id="competition-form" class="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm" aria-labelledby="registration-heading">
+      <div class="flex items-start gap-3">
+        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-bold text-orange-800">1</span>
+        <div>
+          <h3 id="registration-heading" class="font-semibold text-gray-900">Add or update participant</h3>
+          <p class="mt-1 text-sm text-gray-600">Changing category or division closes the previous assignment and starts a new effective assignment.</p>
+        </div>
+      </div>
+      <div id="customer-picker" class="relative">
+        <label for="customer-search" class="block text-sm font-medium text-gray-700">Customer</label>
+        <input id="customer-search" type="search" required autocomplete="off" placeholder="Search customer name..."
+          aria-expanded="false" aria-controls="customer-results" aria-autocomplete="list"
+          class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+        <div id="customer-results" role="listbox" aria-label="Customer matches" class="hidden absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl"></div>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="block text-sm font-medium text-gray-700">Category
+          <select id="category" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
+            <option value="">Select category</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="open">Open</option>
+          </select>
+        </label>
+        <label class="block text-sm font-medium text-gray-700">Division
+          <select id="division" required class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500">
+            <option value="">Select division</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </label>
+      </div>
+      <button id="save-participant" type="submit" disabled class="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">Save participant</button>
+    </form>
+
+    <p id="competition-status" class="hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></p>
+    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm" aria-labelledby="participants-heading">
+      <div class="mb-3 flex items-start gap-3">
+        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-bold text-orange-800">2</span>
+        <div>
+          <h3 id="participants-heading" class="font-semibold text-gray-900">Registered participants &amp; publication status</h3>
+          <p class="mt-1 text-sm text-gray-600">Edit registration or explicitly record or withdraw publication consent.</p>
+        </div>
+      </div>
+      <div id="participants" class="space-y-2" aria-live="polite">Loading participants…</div>
+    </section>
+
+    <section class="space-y-4 rounded-xl border border-red-200 bg-white p-5 shadow-sm" aria-labelledby="standings-heading">
+      <div class="flex items-start gap-3">
+        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-100 text-sm font-bold text-red-800">3</span>
+        <div>
+          <h3 id="standings-heading" class="font-semibold text-gray-900">Full standings · staff only</h3>
+          <p class="mt-1 text-sm leading-5 text-gray-600">
+            Includes all eligible participants, even without publication consent. Do not share this private board publicly.
+          </p>
+        </div>
+      </div>
+      <form id="staff-standings-form" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label class="text-sm font-medium text-gray-700">Period
+          <select id="staff-period" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2">
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="annual">Annual</option>
+          </select>
+        </label>
+        <label class="text-sm font-medium text-gray-700">Year
+          <input id="staff-year" type="number" min="2000" max="9998" required class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+        </label>
+        <label id="staff-month-field" class="text-sm font-medium text-gray-700">Month
+          <select id="staff-month" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2">
+            {Array.from({ length: 12 }, (_, index) => (
+              <option value={index + 1}>{new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, index, 1)))}</option>
+            ))}
+          </select>
+        </label>
+        <label id="staff-quarter-field" class="hidden text-sm font-medium text-gray-700">Quarter
+          <select id="staff-quarter" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2">
+            <option value="1">Q1</option>
+            <option value="2">Q2</option>
+            <option value="3">Q3</option>
+            <option value="4">Q4</option>
+          </select>
+        </label>
+        <button id="load-staff-standings" type="submit" class="self-end rounded-lg bg-gray-800 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-900 sm:col-span-2 lg:col-span-4">Load full standings</button>
+      </form>
+      <p id="staff-standings-status" class="text-sm text-gray-600" role="status" aria-live="polite">Select a period and load the private standings.</p>
+      <div id="staff-standings-groups" class="space-y-6"></div>
+    </section>
+  </div>
+</MainLayout>
+
+<script>
+  import { customerGroups, type Customer } from '../../scripts/customers/groups';
+
+  type Participant = {
+    customer_id: string;
+    category: 'beginner' | 'intermediate' | 'open';
+    division: 'female' | 'male';
+    customers: { full_name: string } | null;
+    publication_consent: {
+      consent_scope: 'adult_self' | 'guardian_for_minor';
+      granted_at: string;
+      withdrawn_at: string | null;
+    } | null;
+  };
+
+  const form = document.querySelector<HTMLFormElement>('#competition-form')!;
+  const search = document.querySelector<HTMLInputElement>('#customer-search')!;
+  const picker = document.querySelector<HTMLDivElement>('#customer-picker')!;
+  const results = document.querySelector<HTMLDivElement>('#customer-results')!;
+  const category = document.querySelector<HTMLSelectElement>('#category')!;
+  const division = document.querySelector<HTMLSelectElement>('#division')!;
+  const save = document.querySelector<HTMLButtonElement>('#save-participant')!;
+  const list = document.querySelector<HTMLDivElement>('#participants')!;
+  const status = document.querySelector<HTMLParagraphElement>('#competition-status')!;
+  const staffPeriod = document.querySelector<HTMLSelectElement>('#staff-period')!;
+  const staffYear = document.querySelector<HTMLInputElement>('#staff-year')!;
+  const staffMonth = document.querySelector<HTMLSelectElement>('#staff-month')!;
+  const staffQuarter = document.querySelector<HTMLSelectElement>('#staff-quarter')!;
+  const staffMonthField = document.querySelector<HTMLLabelElement>('#staff-month-field')!;
+  const staffQuarterField = document.querySelector<HTMLLabelElement>('#staff-quarter-field')!;
+  const staffBoardStatus = document.querySelector<HTMLParagraphElement>('#staff-standings-status')!;
+  const staffBoardGroups = document.querySelector<HTMLDivElement>('#staff-standings-groups')!;
+  const loadStaffBoardButton = document.querySelector<HTMLButtonElement>('#load-staff-standings')!;
+  const staffStandingsForm = document.querySelector<HTMLFormElement>('#staff-standings-form')!;
+  let customers: Customer[] = [];
+  let participants: Participant[] = [];
+  let selectedCustomer = '';
+  let customersLoaded = false;
+  let loadFailed = false;
+  let visibleLimit = 50;
+
+  function closePicker() {
+    results.classList.add('hidden');
+    search.setAttribute('aria-expanded', 'false');
+  }
+
+  function showStatus(message: string, error = false) {
+    status.textContent = message;
+    status.className = `rounded-lg border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-800'}`;
+  }
+
+  async function api(url: string, method = 'GET', body?: object) {
+    const response = await fetch(url, {
+      method,
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('bbo_token') || ''}`,
+        'Content-Type': 'application/json',
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+    return data;
+  }
+
+  function selectCustomer(id: string, name: string) {
+    selectedCustomer = id;
+    search.value = name;
+    search.setCustomValidity('');
+    closePicker();
+  }
+
+  function renderCustomers() {
+    results.replaceChildren();
+    if (!customersLoaded) {
+      results.textContent = loadFailed ? 'Could not load customers. Refresh to try again.' : 'Loading customers…';
+      results.classList.add('p-3', 'text-sm', 'text-gray-500');
+      return;
+    }
+    results.classList.remove('p-3', 'text-sm', 'text-gray-500');
+    const groups = customerGroups(customers, selectedCustomer ? '' : search.value);
+    const matches = [...groups.newlyRegistered, ...groups.others];
+    let rendered = 0;
+    for (const [title, group] of [['Newly Registered Customers', groups.newlyRegistered], ['All Other Customers', groups.others]] as const) {
+      const visible = group.slice(0, Math.max(0, visibleLimit - rendered));
+      if (!visible.length) continue;
+      const heading = document.createElement('p');
+      heading.className = 'border-b border-gray-100 px-3 py-2 text-xs font-semibold text-orange-700';
+      heading.textContent = title;
+      results.append(heading);
+      for (const customer of visible) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('role', 'option');
+        button.setAttribute('aria-selected', 'false');
+        button.className = 'block w-full px-3 py-3 text-left text-sm text-gray-700 hover:bg-gray-100 focus:bg-gray-100';
+        button.textContent = customer['Full Name'];
+        button.addEventListener('click', () => {
+          selectCustomer(customer._id, customer['Full Name']);
+          search.focus();
+        });
+        results.append(button);
+      }
+      rendered += visible.length;
+    }
+    if (!matches.length) {
+      const empty = document.createElement('p');
+      empty.className = 'px-3 py-3 text-sm text-gray-500';
+      empty.textContent = 'No matching customers.';
+      results.append(empty);
+    }
+    if (rendered < matches.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'w-full px-3 py-3 text-left text-sm text-orange-700 hover:bg-gray-100';
+      more.textContent = `Show more customers (${matches.length - rendered} remaining)`;
+      more.addEventListener('click', () => {
+        visibleLimit += 50;
+        renderCustomers();
+      });
+      results.append(more);
+    }
+  }
+
+  function openPicker() {
+    renderCustomers();
+    results.classList.remove('hidden');
+    search.setAttribute('aria-expanded', 'true');
+  }
+
+  function renderParticipants() {
+    list.replaceChildren();
+    if (!participants.length) {
+      list.textContent = 'No participants registered yet.';
+      return;
+    }
+    participants.sort((a, b) =>
+      (a.customers?.full_name ?? '').localeCompare(b.customers?.full_name ?? ''));
+
+    for (const participant of participants) {
+      const fullName = participant.customers?.full_name || 'Customer';
+      const row = document.createElement('div');
+      row.className = 'flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-100 p-3';
+      const description = document.createElement('p');
+      description.className = 'text-sm text-gray-700';
+      const name = document.createElement('strong');
+      name.textContent = fullName;
+      const labels = {
+        beginner: 'Beginner',
+        intermediate: 'Intermediate',
+        open: 'Open',
+      };
+      description.append(name, ` — ${labels[participant.category]} · ${participant.division === 'female' ? 'Female' : 'Male'}`);
+
+      const actions = document.createElement('div');
+      actions.className = 'flex flex-wrap items-center gap-3 text-sm font-semibold';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'text-orange-700 underline';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => {
+        selectCustomer(participant.customer_id, fullName);
+        category.value = participant.category;
+        division.value = participant.division;
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'text-red-700 underline';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        if (!confirm(`End ${fullName}'s active competition registration? Assignment history, eligible past sends, and consent records will be retained.`)) return;
+        remove.disabled = true;
+        try {
+          await api('/api/competition-participants', 'DELETE', { customer_id: participant.customer_id });
+          await loadParticipants();
+          showStatus('Active registration ended. Assignment history and eligible past sends were retained.');
+        } catch (error) {
+          showStatus(error instanceof Error ? error.message : 'Could not remove participant.', true);
+          remove.disabled = false;
+        }
+      });
+      const consent = participant.publication_consent;
+      const consentActive = !!consent && !consent.withdrawn_at;
+      const consentStatus = document.createElement('span');
+      consentStatus.className = `inline-flex w-fit rounded-full border px-2.5 py-1 text-xs font-semibold ${consentActive ? 'border-green-200 bg-green-50 text-green-700' : consent?.withdrawn_at ? 'border-red-200 bg-red-50 text-red-700' : 'border-gray-200 bg-gray-50 text-gray-600'}`;
+      consentStatus.textContent = consentActive
+        ? `Public consent recorded (${consent.consent_scope === 'adult_self' ? 'adult self' : 'guardian for minor'})`
+        : consent?.withdrawn_at ? 'Publication consent withdrawn · hidden publicly' : 'No publication consent · hidden publicly';
+
+      const consentDetails = document.createElement('details');
+      consentDetails.className = 'w-full rounded-lg border border-gray-200 p-3';
+      const consentSummary = document.createElement('summary');
+      consentSummary.className = 'cursor-pointer text-sm font-semibold text-orange-700';
+      consentSummary.textContent = consentActive ? 'Update or withdraw publication consent' : 'Record publication consent';
+      const consentForm = document.createElement('form');
+      consentForm.className = 'mt-3 space-y-3';
+      const scopeLabel = document.createElement('label');
+      scopeLabel.className = 'block text-sm font-medium text-gray-700';
+      scopeLabel.textContent = 'Consent source';
+      const scope = document.createElement('select');
+      scope.className = 'mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2';
+      scope.innerHTML = '<option value="adult_self">Adult participant gave consent</option><option value="guardian_for_minor">Parent/legal guardian consent for a minor</option>';
+      scopeLabel.append(scope);
+
+      function safeguardCheckbox(text: string) {
+        const label = document.createElement('label');
+        label.className = 'flex items-start gap-2 text-sm text-gray-700';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'mt-1';
+        const copy = document.createElement('span');
+        copy.textContent = text;
+        label.append(input, copy);
+        return { label, input };
+      }
+      const adult = safeguardCheckbox('I confirm the participant is an adult and personally gave affirmative permission for their competition standings to be published.');
+      const guardian = safeguardCheckbox('I confirm affirmative permission was obtained from the participant’s parent or legal guardian through the gym’s approved process.');
+      const child = safeguardCheckbox('I confirm the minor was informed and assented where appropriate.');
+      const guardianChecks = document.createElement('div');
+      guardianChecks.className = 'space-y-2';
+      guardianChecks.append(guardian.label, child.label);
+      function updateConsentFields() {
+        adult.label.classList.toggle('hidden', scope.value !== 'adult_self');
+        guardianChecks.classList.toggle('hidden', scope.value !== 'guardian_for_minor');
+      }
+      scope.addEventListener('change', updateConsentFields);
+      updateConsentFields();
+
+      const legalCaution = document.createElement('p');
+      legalCaution.className = 'text-xs leading-5 text-red-700';
+      legalCaution.textContent = 'This is an internal record of staff confirmation, not proof of legal compliance. Do not use this workflow until the owner has approved its wording and legal review, especially for minors.';
+      const saveConsent = document.createElement('button');
+      saveConsent.type = 'submit';
+      saveConsent.className = 'rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white hover:bg-orange-700';
+      saveConsent.textContent = 'Record affirmative consent';
+      consentForm.append(scopeLabel, adult.label, guardianChecks, legalCaution, saveConsent);
+      consentForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if ((scope.value === 'adult_self' && !adult.input.checked)
+          || (scope.value === 'guardian_for_minor' && (!guardian.input.checked || !child.input.checked))) {
+          showStatus('Confirm the required consent safeguards before recording publication consent.', true);
+          return;
+        }
+        saveConsent.disabled = true;
+        try {
+          await api('/api/competition-publication-consent', 'POST', {
+            customer_id: participant.customer_id,
+            consent_scope: scope.value,
+            guardian_confirmed: scope.value === 'guardian_for_minor',
+            child_assent_confirmed: scope.value === 'guardian_for_minor',
+          });
+          await loadParticipants();
+          showStatus('Publication consent recorded. This status is an internal record, not a legal-compliance determination.');
+        } catch (error) {
+          showStatus(error instanceof Error ? error.message : 'Could not record publication consent.', true);
+        } finally {
+          saveConsent.disabled = false;
+        }
+      });
+      consentDetails.append(consentSummary, consentForm);
+      if (consentActive) {
+        const withdraw = document.createElement('button');
+        withdraw.type = 'button';
+        withdraw.className = 'text-red-700 underline';
+        withdraw.textContent = 'Withdraw consent';
+        withdraw.addEventListener('click', async () => {
+          if (!confirm(`Withdraw public leaderboard consent for ${fullName}? They will disappear from all public periods.`)) return;
+          withdraw.disabled = true;
+          try {
+            await api('/api/competition-publication-consent', 'DELETE', { customer_id: participant.customer_id });
+            await loadParticipants();
+            showStatus('Publication consent withdrawn. The climber is now hidden from all public standings.');
+          } catch (error) {
+            showStatus(error instanceof Error ? error.message : 'Could not withdraw publication consent.', true);
+            withdraw.disabled = false;
+          }
+        });
+        actions.append(withdraw);
+      }
+      actions.append(edit, remove);
+      const registration = document.createElement('div');
+      registration.className = 'flex w-full flex-col gap-3';
+      registration.append(description, consentStatus, consentDetails);
+      row.append(registration, actions);
+      list.append(row);
+    }
+  }
+
+  async function loadParticipants() {
+    const data = await api('/api/competition-participants') as { participants: Participant[] };
+    participants = data.participants;
+    renderParticipants();
+  }
+
+  function updateStaffPeriodFields() {
+    staffMonthField.classList.toggle('hidden', staffPeriod.value !== 'monthly');
+    staffQuarterField.classList.toggle('hidden', staffPeriod.value !== 'quarterly');
+  }
+
+  function renderStaffStandings(data: {
+    period: {
+      label: string;
+      status: 'unavailable' | 'partial' | 'current' | 'ended';
+      history_available_from: string;
+      groups: Record<string, Record<string, Array<{
+        customer_id: string;
+        customer_name: string;
+        nickname: string;
+        rank: number;
+        total: number;
+        sends: number;
+      }>>>;
+    };
+  }) {
+    const { period } = data;
+    staffBoardGroups.replaceChildren();
+    staffBoardStatus.className = 'text-sm text-gray-600';
+    if (period.status === 'unavailable') {
+      staffBoardStatus.textContent = `${period.label}: standings are unavailable because assignment history did not exist yet.`;
+      return;
+    }
+    if (period.status === 'partial') {
+      staffBoardStatus.textContent = `${period.label}: partial results only. Tracking begins ${new Date(period.history_available_from).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} Vietnam time. Earlier history is not inferred.`;
+    } else if (period.status === 'ended') {
+      staffBoardStatus.textContent = `${period.label}: closed-period rankings use current effective sends and may change after staff corrections or removals.`;
+    } else {
+      staffBoardStatus.textContent = `${period.label}: live standings; corrections and removals can change these rankings.`;
+    }
+
+    for (const categoryKey of ['beginner', 'intermediate', 'open']) {
+      const section = document.createElement('section');
+      section.className = 'space-y-3';
+      const heading = document.createElement('h4');
+      heading.className = 'border-b border-gray-200 pb-2 text-lg font-semibold text-gray-900';
+      heading.textContent = categoryKey[0].toUpperCase() + categoryKey.slice(1);
+      section.append(heading);
+      const grid = document.createElement('div');
+      grid.className = 'grid gap-4 lg:grid-cols-2';
+      for (const divisionKey of ['female', 'male']) {
+        const card = document.createElement('div');
+        card.className = 'overflow-x-auto rounded-lg border border-gray-200';
+        const title = document.createElement('h5');
+        title.className = 'bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800';
+        title.textContent = divisionKey === 'female' ? 'Female' : 'Male';
+        const table = document.createElement('table');
+        table.className = 'w-full text-left text-sm';
+        const thead = document.createElement('thead');
+        thead.className = 'text-xs uppercase text-gray-500';
+        const header = document.createElement('tr');
+        for (const label of ['Rank', 'Participant', 'Nickname', 'Points', 'Sends']) {
+          const cell = document.createElement('th');
+          cell.className = 'whitespace-nowrap px-3 py-2';
+          cell.scope = 'col';
+          cell.textContent = label;
+          header.append(cell);
+        }
+        thead.append(header);
+        const tbody = document.createElement('tbody');
+        const entries = period.groups[categoryKey]?.[divisionKey] ?? [];
+        for (const entry of entries) {
+          const row = document.createElement('tr');
+          row.className = 'border-t border-gray-100';
+          for (const value of [
+            String(entry.rank),
+            entry.customer_name,
+            entry.nickname,
+            entry.total.toLocaleString(),
+            String(entry.sends),
+          ]) {
+            const cell = document.createElement('td');
+            cell.className = 'whitespace-nowrap px-3 py-2 text-gray-800';
+            cell.textContent = value;
+            row.append(cell);
+          }
+          tbody.append(row);
+        }
+        if (!entries.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.className = 'px-3 py-3 text-gray-500';
+          cell.colSpan = 5;
+          cell.textContent = period.status === 'unavailable' ? 'Unavailable' : 'No eligible sends.';
+          row.append(cell);
+          tbody.append(row);
+        }
+        table.append(thead, tbody);
+        card.append(title, table);
+        grid.append(card);
+      }
+      section.append(grid);
+      staffBoardGroups.append(section);
+    }
+  }
+
+  async function loadStaffStandings() {
+    loadStaffBoardButton.disabled = true;
+    staffBoardStatus.textContent = 'Loading private standings…';
+    staffBoardGroups.replaceChildren();
+    const params = new URLSearchParams({
+      period: staffPeriod.value,
+      year: staffYear.value,
+    });
+    if (staffPeriod.value === 'monthly') params.set('month', staffMonth.value);
+    if (staffPeriod.value === 'quarterly') params.set('quarter', staffQuarter.value);
+    try {
+      const data = await api(`/api/competition-leaderboard?${params.toString()}`) as Parameters<typeof renderStaffStandings>[0];
+      renderStaffStandings(data);
+    } catch (error) {
+      staffBoardStatus.className = 'text-sm text-red-700';
+      staffBoardStatus.textContent = error instanceof Error ? error.message : 'Could not load private standings.';
+    } finally {
+      loadStaffBoardButton.disabled = false;
+    }
+  }
+
+  staffPeriod.addEventListener('change', updateStaffPeriodFields);
+  staffStandingsForm.addEventListener('submit', event => {
+    event.preventDefault();
+    loadStaffStandings();
+  });
+  const vietnamParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: 'numeric',
+  }).formatToParts(new Date());
+  const vietnamDate = Object.fromEntries(vietnamParts.map(part => [part.type, part.value]));
+  const currentYear = Number(vietnamDate.year);
+  const currentMonth = Number(vietnamDate.month);
+  staffYear.value = String(currentYear);
+  staffMonth.value = String(currentMonth);
+  staffQuarter.value = String(Math.floor((currentMonth - 1) / 3) + 1);
+  updateStaffPeriodFields();
+
+  search.setCustomValidity('Select a customer from the list.');
+  search.addEventListener('focus', openPicker);
+  search.addEventListener('click', () => {
+    if (results.classList.contains('hidden')) openPicker();
+  });
+  search.addEventListener('input', () => {
+    selectedCustomer = '';
+    search.setCustomValidity('Select a customer from the list.');
+    visibleLimit = 50;
+    results.scrollTop = 0;
+    openPicker();
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      closePicker();
+      search.focus();
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (results.classList.contains('hidden')) openPicker();
+      const choices = Array.from(results.querySelectorAll<HTMLButtonElement>('button'));
+      const index = choices.indexOf(document.activeElement as HTMLButtonElement);
+      choices[Math.max(0, Math.min(choices.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    }
+    if (event.key === 'Enter' && event.target === search && !results.classList.contains('hidden')) {
+      event.preventDefault();
+      results.querySelector<HTMLButtonElement>('button')?.click();
+    }
+  });
+  picker.addEventListener('focusout', event => {
+    if (!picker.contains(event.relatedTarget as Node | null)) closePicker();
+  });
+  document.addEventListener('click', event => {
+    if (!picker.contains(event.target as Node)) closePicker();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!selectedCustomer) {
+      search.setCustomValidity('Select a customer from the list.');
+      search.reportValidity();
+      return;
+    }
+    save.disabled = true;
+    try {
+      await api('/api/competition-participants', 'POST', {
+        customer_id: selectedCustomer,
+        category: category.value,
+        division: division.value,
+      });
+      await loadParticipants();
+      form.reset();
+      selectedCustomer = '';
+      search.setCustomValidity('Select a customer from the list.');
+      closePicker();
+      showStatus('Participant saved.');
+    } catch (error) {
+      showStatus(error instanceof Error ? error.message : 'Could not save participant.', true);
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  async function init() {
+    try {
+      const [customerData] = await Promise.all([
+        api('/api/customers') as Promise<{ rows: Customer[] }>,
+        loadParticipants(),
+      ]);
+      customers = customerData.rows;
+      customersLoaded = true;
+      save.disabled = false;
+      if (!results.classList.contains('hidden')) renderCustomers();
+    } catch (error) {
+      loadFailed = true;
+      list.textContent = 'Could not load registration data. Refresh the page to try again.';
+      closePicker();
+      showStatus(error instanceof Error ? error.message : 'Could not load registration data.', true);
+    }
+  }
+
+  init();
+</script>

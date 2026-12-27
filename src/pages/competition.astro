@@ -1,0 +1,513 @@
+---
+import WallDecor from '../components/leaderboard/WallDecor.astro';
+import ClimberDyno from '../components/leaderboard/ClimberDyno.astro';
+import { GRADE_POINTS } from '../lib/leaderboard-grades';
+import '../styles/leaderboard.css';
+
+const periods = [
+  { key: 'monthly', label: 'Monthly' },
+  { key: 'quarterly', label: 'Quarterly' },
+  { key: 'annual', label: 'Annual' },
+] as const;
+
+const categories = [
+  { key: 'beginner', label: 'Beginner' },
+  { key: 'intermediate', label: 'Intermediate' },
+  { key: 'open', label: 'Open' },
+] as const;
+
+const divisions = [
+  { key: 'female', label: 'Female' },
+  { key: 'male', label: 'Male' },
+] as const;
+const LIGHTS = [14, 38, 62, 86];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141518" />
+    <meta name="description" content="Monthly, quarterly and annual Boulder Box climbing rankings." />
+    <link rel="icon" type="image/png" href="/assets/Favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>Boulder Box Competition Leaderboard</title>
+  </head>
+  <body>
+    <header class="ceiling">
+      <a href="/" aria-label="Boulder Box home">
+        <img class="ceiling__logo" src="/assets/bobo_logo_rectangle.png" alt="Boulder Box" width="1220" height="320" />
+      </a>
+      <span class="ceiling__status" id="board-status" aria-live="polite">Loading rankings…</span>
+      {LIGHTS.map(x => <span class="track-light" style={`left:${x}%`} aria-hidden="true"></span>)}
+    </header>
+
+    <div class="wall" id="wall">
+      {LIGHTS.map(x => <span class="light-cone" style={`left:${x}%`} aria-hidden="true"></span>)}
+      <WallDecor />
+      <main class="page">
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero__copy">
+          <p class="kicker"><span class="tape tape--dark">Boulder Box · Recurring competition</span></p>
+          <h1 class="title" id="page-title"><span class="tape">Leaderboard</span></h1>
+          <p class="tagline">Monthly · Quarterly · Annual</p>
+          <details class="competition-details">
+            <summary>How points &amp; privacy work</summary>
+            <div>
+              <p>V0–V8 sends use: {Object.entries(GRADE_POINTS).map(([grade, points]) => `${grade}: ${points}`).join(' · ')} points.</p>
+              <p>Equal scores share a rank. Ties may show more than three climbers in the top three positions.</p>
+              <p>Ranks include all eligible competitors. Names, nicknames, and scores for competitors who have withdrawn or not recorded publication consent are withheld.</p>
+              <p><strong>Route verification:</strong> staff must ensure a route is logged only once in each applicable month, quarter, or year. The wall-reset tracker does not identify routes or deduplicate sends.</p>
+            </div>
+          </details>
+          <div class="cta-row competition-actions" role="group" aria-label="Leaderboard time period">
+            {periods.map((period, index) => (
+              <button
+                type="button"
+                class={`period-tab btn-chalk ${index === 0 ? 'competition-period-active' : ''}`}
+                data-period={period.key}
+                aria-pressed={index === 0 ? 'true' : 'false'}
+              >
+                {period.label}
+              </button>
+            ))}
+          </div>
+          <div class="cta-row competition-navigation">
+            <button id="previous-period" type="button" class="btn-chalk" aria-label="Previous competition period">← Previous</button>
+            <button id="next-period" type="button" class="btn-chalk" aria-label="Next competition period">Next →</button>
+            <button id="refresh-board" type="button" class="btn-chalk">↻ Refresh</button>
+          </div>
+          <div class="competition-period-heading">
+            <p id="period-label" class="tape" aria-live="polite"></p>
+            <span id="period-status" class="tape tape--dark" hidden></span>
+          </div>
+        </div>
+        <div class="hero__stage"><ClimberDyno /></div>
+      </section>
+
+      <section class="board competition-board" aria-label="Recurring competition rankings">
+        <p id="period-note" class="competition-caption" role="status" aria-live="polite" hidden></p>
+        <p id="board-error" class="board-note" role="alert" hidden></p>
+
+      {categories.map(category => (
+        <section class="competition-category" aria-labelledby={`category-${category.key}`}>
+          <h2 id={`category-${category.key}`} class="section-tag"><span class="tape tape--black">{category.label}</span></h2>
+          <div class="competition-grid">
+            {divisions.map(division => (
+              <section
+                class="competition-group"
+                data-group={`${category.key}-${division.key}`}
+                aria-label={`${category.label} ${division.label}`}
+              >
+                <h3 class="competition-group__heading">
+                  <span class="competition-group__division">{division.label}</span>
+                  <span class="competition-group__top">Top 3 positions</span>
+                </h3>
+                <p class="group-state competition-group__state" aria-live="polite">Loading rankings…</p>
+                <div class="competition-list-wrap"><ol class="route competition-list group-list"></ol></div>
+              </section>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      <p class="competition-caption competition-footnote">
+        Quarterly and annual standings are calculated directly from eligible sends for the whole period, not added from monthly totals. Closed-period results are recalculated when staff correct or remove sends; they can change after the cutoff.
+      </p>
+      </section>
+      </main>
+      <footer class="mat">&copy; Boulderbox.rocks 2026 · <a href="/competition">Recurring Competition</a></footer>
+    </div>
+
+    <style>
+      .ceiling__status { display: inline-flex; }
+      .competition-details {
+        max-width: 42rem;
+        margin-top: 1.15rem;
+        padding: .75rem 1rem;
+        background: rgba(251,248,241,.92);
+        border-left: .35rem solid var(--tape-black);
+        border-radius: .2rem;
+        color: var(--ink-soft);
+        font-size: .82rem;
+        line-height: 1.55;
+      }
+      .competition-details summary { cursor: pointer; font-weight: 800; }
+      .competition-details div { display: grid; gap: .55rem; margin-top: .65rem; }
+      .competition-actions { margin-bottom: .75rem; }
+      .competition-navigation { margin: 0 0 .75rem; }
+      .competition-period-active { background: var(--brand) !important; color: #fff !important; border-color: var(--brand-dark) !important; box-shadow: 0 .18rem 0 var(--brand-dark); }
+      .competition-period-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+      .competition-period-heading .tape { font-size: 1.15rem; }
+      .competition-board { padding-top: 0; }
+      .competition-caption {
+        max-width: 46rem;
+        margin: 0 auto 1.25rem;
+        text-align: center;
+        color: var(--ink-soft);
+        font-size: .82rem;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+      .competition-caption[hidden] { display: none; }
+      .competition-category { margin-top: 1.25rem; }
+      .competition-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+      .competition-group {
+        min-width: 0;
+        padding: 1rem;
+        border: 2px solid rgba(28,28,30,.55);
+        border-radius: .5rem;
+        background: rgba(251,248,241,.94);
+      }
+      .competition-group__heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 .75rem; }
+      .competition-group__division {
+        padding: .2rem .55rem;
+        background: var(--tape-black);
+        color: #fff;
+        border-radius: .2rem;
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 1.15rem;
+        text-transform: uppercase;
+      }
+      .competition-group:nth-child(even) .competition-group__division { background: var(--tape-red); }
+      .competition-group__top { color: var(--ink-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+      .competition-group__state { padding: .75rem 0; color: var(--ink-soft); font-size: .88rem; font-weight: 600; }
+      .competition-list { padding-left: 1.2rem; }
+      .competition-list::before { left: .25rem; }
+      .competition-list-wrap { min-width: 0; }
+      .competition-footnote { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(28,28,30,.2); }
+      @media (max-width: 639px) {
+        .competition-actions, .competition-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .competition-actions .btn-chalk, .competition-navigation .btn-chalk { justify-content: center; width: 100%; min-height: 2.9rem; padding: .2rem .45rem; font-size: .95rem; }
+        .competition-navigation { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .competition-grid { grid-template-columns: 1fr; }
+        .competition-group { padding: .75rem; }
+        .competition-list .route-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: .55rem; padding: .5rem; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .route-row { animation: none; }
+      }
+    </style>
+
+    <script>
+      import {
+        COMPETITION_CATEGORIES,
+        COMPETITION_DIVISIONS,
+        COMPETITION_PERIODS,
+        competitionWindow,
+        competitionSelectionIsFuture,
+        competitionRequestFailureMode,
+        nextCompetitionPeriodIsFuture,
+        type CompetitionSelection,
+      } from '../lib/recurring-competition';
+      import { startClimber } from '../scripts/leaderboard/climber';
+      import { initWallFx } from '../scripts/leaderboard/wall-fx';
+
+      type Entry = { rank: number; nickname: string; total: number; sends: number; signed: number };
+      type PeriodData = {
+        label: string;
+        key: 'monthly' | 'quarterly' | 'annual';
+        year: number;
+        month?: number;
+        quarter?: number;
+        status: 'unavailable' | 'partial' | 'current' | 'ended';
+        history_available_from: string;
+        groups: Record<string, Record<string, Entry[]>>;
+      };
+      type BoardData = { as_of: string; correction_policy: string; period: PeriodData };
+
+      const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.period-tab'));
+      const status = document.getElementById('board-status')!;
+      const periodLabel = document.getElementById('period-label')!;
+      const periodStatus = document.getElementById('period-status')!;
+      const periodNote = document.getElementById('period-note')!;
+      const errorBox = document.getElementById('board-error')!;
+      const previousButton = document.getElementById('previous-period') as HTMLButtonElement;
+      const nextButton = document.getElementById('next-period') as HTMLButtonElement;
+      const refreshButton = document.getElementById('refresh-board') as HTMLButtonElement;
+      let currentPeriod = 'monthly';
+      let latest: BoardData | null = null;
+      let loading = false;
+      let hasData = false;
+      let renderedSelection = '';
+      let requestId = 0;
+
+      function selectionUrl(key = currentPeriod, offset = 0) {
+        const params = new URLSearchParams(location.search);
+        const now = new Date();
+        let year = /^\d{4}$/.test(params.get('year') || '') ? Number(params.get('year')) : NaN;
+        let month = /^\d{1,2}$/.test(params.get('month') || '') ? Number(params.get('month')) : NaN;
+        let quarter = /^\d{1,2}$/.test(params.get('quarter') || '') ? Number(params.get('quarter')) : NaN;
+        const selectionValid = key === 'monthly'
+          ? Number.isInteger(month) && month >= 1 && month <= 12
+          : key === 'quarterly'
+            ? Number.isInteger(quarter) && quarter >= 1 && quarter <= 4
+            : true;
+        if (params.get('period') !== key || !Number.isFinite(year) || !selectionValid) {
+          const localParts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: 'numeric',
+          }).formatToParts(now);
+          const parts = Object.fromEntries(localParts.map(part => [part.type, part.value]));
+          year = Number(parts.year);
+          month = Number(parts.month);
+          quarter = Math.floor((month - 1) / 3) + 1;
+        }
+        if (key === 'monthly') {
+          const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+          params.set('period', key);
+          params.set('year', String(date.getUTCFullYear()));
+          params.set('month', String(date.getUTCMonth() + 1));
+          params.delete('quarter');
+        } else if (key === 'quarterly') {
+          const date = new Date(Date.UTC(year, (quarter - 1) * 3 + offset * 3, 1));
+          params.set('period', key);
+          params.set('year', String(date.getUTCFullYear()));
+          params.set('quarter', String(Math.floor(date.getUTCMonth() / 3) + 1));
+          params.delete('month');
+        } else {
+          params.set('period', key);
+          params.set('year', String(year + offset));
+          params.delete('month');
+          params.delete('quarter');
+        }
+        return params;
+      }
+
+      function updateNavigation() {
+        const params = selectionUrl();
+        const year = Number(params.get('year'));
+        const key = params.get('period');
+        let selection: CompetitionSelection;
+        if (key === 'monthly') selection = { key: 'monthly', year, month: Number(params.get('month')) };
+        else if (key === 'quarterly') selection = { key: 'quarterly', year, quarter: Number(params.get('quarter')) };
+        else selection = { key: 'annual', year };
+        const future = nextCompetitionPeriodIsFuture(selection);
+        nextButton.disabled = future;
+        nextButton.classList.toggle('opacity-40', future);
+        nextButton.classList.toggle('cursor-not-allowed', future);
+      }
+
+      function render(data: BoardData) {
+        const period = data.period;
+        if (!period || !period.groups) throw new Error('Invalid leaderboard response.');
+        periodLabel.textContent = period.label;
+        const periodEnd = Date.parse(period.end);
+        periodStatus.hidden = false;
+        if (period.status === 'unavailable') {
+          periodStatus.textContent = 'Unavailable';
+          periodStatus.className = 'tape tape--dark';
+          periodNote.textContent = `No reliable assignment history exists for this period. Historical results before ${new Date(period.history_available_from).toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} are unavailable.`;
+          periodNote.hidden = false;
+        } else if (period.status === 'partial') {
+          periodStatus.textContent = 'Partial';
+          periodStatus.className = 'tape tape--yellow';
+          periodNote.textContent = `Partial period only. Tracking begins ${new Date(period.history_available_from).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} Vietnam time; earlier sends and category assignments are not included. These are not complete-period standings.`;
+          periodNote.hidden = false;
+        } else if (period.status === 'ended' || Date.now() >= periodEnd) {
+          periodStatus.textContent = 'Closed';
+          periodStatus.className = 'tape tape--dark';
+          periodNote.textContent = 'Closed period. Results are recalculated from the current effective send records, including staff corrections and removals; rankings may change after the cutoff.';
+          periodNote.hidden = false;
+        } else {
+          periodStatus.textContent = 'Live';
+          periodStatus.className = 'tape tape--green';
+          periodNote.textContent = 'Live standings. Only staff-signed sends logged while competition registration is active are eligible.';
+          periodNote.hidden = false;
+        }
+
+        for (const category of COMPETITION_CATEGORIES) {
+          for (const division of COMPETITION_DIVISIONS) {
+            const section = document.querySelector<HTMLElement>(`[data-group="${category}-${division}"]`)!;
+            const state = section.querySelector<HTMLElement>('.group-state')!;
+            const list = section.querySelector<HTMLOListElement>('.group-list')!;
+            const entries = period.groups[category]?.[division];
+            if (!Array.isArray(entries) || entries.some(entry =>
+              typeof entry.nickname !== 'string' ||
+              ![entry.rank, entry.total, entry.sends].every(Number.isFinite))) {
+              throw new Error('Invalid leaderboard rankings.');
+            }
+            const topPositions = entries.filter(entry => entry.rank <= 3);
+            list.replaceChildren();
+            state.hidden = topPositions.length > 0;
+            state.textContent = period.status === 'unavailable'
+              ? 'Historical standings unavailable.'
+              : 'No eligible consented sends yet.';
+
+            for (const entry of topPositions) {
+              const row = document.createElement('li');
+              row.className = 'route-row';
+              const rank = document.createElement('span');
+              rank.className = 'rank-tag rank-tag--top';
+              rank.setAttribute('aria-label', `Rank ${entry.rank}`);
+              rank.textContent = String(entry.rank).padStart(2, '0');
+              const identity = document.createElement('div');
+              identity.className = 'row-main';
+              const name = document.createElement('div');
+              name.className = 'row-name';
+              name.textContent = entry.nickname;
+              const sends = document.createElement('div');
+              sends.className = 'row-meta';
+              sends.textContent = `${entry.sends} send${entry.sends === 1 ? '' : 's'}`;
+              const points = document.createElement('div');
+              points.className = 'row-pts';
+              points.textContent = entry.total.toLocaleString();
+              const unit = document.createElement('small');
+              unit.textContent = 'pts';
+              points.append(unit);
+              identity.append(name, sends);
+              row.append(rank, identity, points);
+              list.append(row);
+            }
+          }
+        }
+      }
+
+      function selectionSignature(params: URLSearchParams) {
+        return `${params.get('period')}-${params.get('year')}-${params.get('month') ?? ''}-${params.get('quarter') ?? ''}`;
+      }
+
+      function requestedSelectionLabel(params: URLSearchParams) {
+        const key = params.get('period') as 'monthly' | 'quarterly' | 'annual';
+        const year = Number(params.get('year'));
+        try {
+          if (key === 'monthly') return competitionWindow({ key, year, month: Number(params.get('month')) }).label;
+          if (key === 'quarterly') return competitionWindow({ key, year, quarter: Number(params.get('quarter')) }).label;
+          return competitionWindow({ key: 'annual', year }).label;
+        } catch {
+          return 'Selected period';
+        }
+      }
+
+      function clearRankings(params: URLSearchParams, stateText = 'Loading rankings…') {
+        renderedSelection = '';
+        hasData = false;
+        latest = null;
+        periodLabel.textContent = requestedSelectionLabel(params);
+        periodStatus.hidden = true;
+        periodNote.hidden = true;
+        errorBox.hidden = true;
+        status.textContent = stateText === 'Loading rankings…' ? 'Loading rankings…' : 'Rankings unavailable';
+        for (const category of COMPETITION_CATEGORIES) {
+          for (const division of COMPETITION_DIVISIONS) {
+            const section = document.querySelector<HTMLElement>(`[data-group="${category}-${division}"]`)!;
+            const state = section.querySelector<HTMLElement>('.group-state')!;
+            state.hidden = false;
+            state.textContent = stateText;
+            section.querySelector<HTMLOListElement>('.group-list')!.replaceChildren();
+          }
+        }
+      }
+
+      async function loadRankings() {
+        const id = ++requestId;
+        loading = true;
+        const params = selectionUrl();
+        const signature = selectionSignature(params);
+        if (signature !== renderedSelection) clearRankings(params);
+        refreshButton.disabled = true;
+        refreshButton.textContent = 'Loading…';
+        document.querySelector('main')?.setAttribute('aria-busy', 'true');
+        errorBox.hidden = true;
+        try {
+          const selectedKey = params.get('period') || 'monthly';
+          currentPeriod = selectedKey;
+          const response = await fetch(`/api/public/competition-leaderboard?${params.toString()}`, { cache: 'no-store' });
+          const data = await response.json();
+          if (id !== requestId) return;
+          if (!response.ok) throw new Error(data.error || 'Could not load the leaderboard.');
+          latest = data as BoardData;
+          render(latest);
+          hasData = true;
+          renderedSelection = signature;
+          history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
+          updateNavigation();
+          status.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })} · Vietnam time`;
+        } catch (error) {
+          if (id !== requestId) return;
+          console.error('Unable to load recurring competition rankings:', error);
+          status.textContent = 'Rankings unavailable';
+          const message = error instanceof Error ? error.message : 'Could not load the leaderboard.';
+          const failureMode = competitionRequestFailureMode(hasData, signature, renderedSelection);
+          if (failureMode === 'initial' || failureMode === 'failed-switch') {
+            clearRankings(params, 'Could not load rankings. Try refreshing.');
+            errorBox.textContent = message;
+            errorBox.hidden = false;
+            periodStatus.hidden = false;
+            periodStatus.textContent = 'Unavailable';
+            periodStatus.className = 'tape tape--dark';
+            periodNote.textContent = `Rankings could not be loaded for ${requestedSelectionLabel(params)}. No standings are shown.`;
+            periodNote.hidden = false;
+            status.textContent = 'Rankings unavailable';
+          } else {
+            errorBox.textContent = message;
+            errorBox.hidden = false;
+            periodStatus.hidden = false;
+            periodStatus.textContent = 'Stale';
+            periodStatus.className = 'tape tape--yellow';
+            periodNote.textContent = `Stale data: the latest refresh failed. The standings below are from the last successful load for ${requestedSelectionLabel(params)} and may be outdated.`;
+            periodNote.hidden = false;
+            status.textContent = 'Refresh failed · showing last successful results';
+          }
+          updateNavigation();
+        } finally {
+          if (id === requestId) {
+            loading = false;
+            refreshButton.disabled = false;
+            refreshButton.textContent = 'Refresh';
+            document.querySelector('main')?.setAttribute('aria-busy', 'false');
+          }
+        }
+      }
+
+      tabs.forEach(tab => tab.addEventListener('click', () => {
+        currentPeriod = tab.dataset.period || 'monthly';
+        for (const item of tabs) {
+          const active = item === tab;
+          item.setAttribute('aria-pressed', String(active));
+          item.className = `period-tab btn-chalk ${active ? 'competition-period-active' : ''}`;
+        }
+        history.replaceState(null, '', `${location.pathname}?${selectionUrl(currentPeriod).toString()}`);
+        loadRankings();
+      }));
+
+      previousButton.addEventListener('click', () => {
+        const params = selectionUrl(currentPeriod, -1);
+        history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
+        loadRankings();
+      });
+      nextButton.addEventListener('click', () => {
+        if (nextButton.disabled) return;
+        const params = selectionUrl(currentPeriod, 1);
+        const key = params.get('period') as 'monthly' | 'quarterly' | 'annual';
+        const year = Number(params.get('year'));
+        let candidate: CompetitionSelection;
+        if (key === 'monthly') candidate = { key, year, month: Number(params.get('month')) };
+        else if (key === 'quarterly') candidate = { key, year, quarter: Number(params.get('quarter')) };
+        else candidate = { key: 'annual', year };
+        if (competitionSelectionIsFuture(candidate)) return;
+        history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
+        loadRankings();
+      });
+      refreshButton.addEventListener('click', loadRankings);
+      const initialPeriod = new URLSearchParams(location.search).get('period');
+      if (initialPeriod && COMPETITION_PERIODS.includes(initialPeriod as typeof COMPETITION_PERIODS[number])) {
+        currentPeriod = initialPeriod;
+        for (const tab of tabs) {
+          const active = tab.dataset.period === currentPeriod;
+          tab.setAttribute('aria-pressed', String(active));
+          tab.className = `period-tab btn-chalk ${active ? 'competition-period-active' : ''}`;
+        }
+      }
+      updateNavigation();
+      loadRankings();
+      window.setInterval(loadRankings, 60_000);
+      const stage = document.querySelector<HTMLElement>('[data-climber-stage]');
+      if (stage) startClimber(stage);
+      initWallFx(document.getElementById('wall')!, { parallax: true });
+    </script>
+  </body>
+</html>
