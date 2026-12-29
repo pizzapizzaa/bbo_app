@@ -57,9 +57,11 @@ describe('the price list', () => {
     expect(checkinTypePrice('Not A Product')).toBe(0);
   });
 
-  it('names PT punch cards but charges nothing — they settle with the trainer', () => {
+  it('names the Shingo PT punch card and charges 3,000,000 before January 2027', () => {
     expect(isKnownCheckinType('10 PT Punches – Shingo PT')).toBe(true);
-    expect(checkinTypePrice('10 PT Punches – Shingo PT')).toBe(0);
+    expect(checkinTypePrice('10 PT Punches – Shingo PT')).toBe(3_000_000);
+    expect(checkinTypePrice('10 PT Punches – Shingo PT', '2026-12-31')).toBe(3_000_000);
+    expect(checkinTypePrice('10 PT Punches – Shingo PT', '2027-01-01')).toBe(3_500_000);
   });
 
   it('recognises its own products, add-ons and discounts', () => {
@@ -455,8 +457,8 @@ describe('scheduled price changes', () => {
     expect(checkinTypePrice('20 Punches – Adult', '2027-06-01')).toBe(2_750_000);
   });
 
-  it('leaves products the change does not name at their listed price', () => {
-    expect(checkinTypePrice('10 PT Punches – Shingo PT', '2027-01-01')).toBe(0);
+  it('charges the new Shingo PT punch card price from 1 January 2027', () => {
+    expect(checkinTypePrice('10 PT Punches – Shingo PT', '2027-01-01')).toBe(3_500_000);
   });
 
   it('bills a check-in at the price in force on its own date', () => {

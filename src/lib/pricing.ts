@@ -39,8 +39,7 @@ export const CHECKIN_TYPES: CheckinTypeDef[] = [
   { value: '10 Punches – Student',      price: 1_000_000, group: '10 Punches' },
   { value: '10 Punches – Kid',          price:   800_000, group: '10 Punches' },
   { value: '20 Punches – Adult',        price: 2_500_000, group: '20 Punches' },
-  // PT punch cards are settled with the trainer, so the till records no amount.
-  { value: '10 PT Punches – Shingo PT', price:         0, group: 'PT Punches' },
+  { value: '10 PT Punches – Shingo PT', price: 3_000_000, group: 'PT Punches' },
   { value: '10 PT Punches – Other PT',  price:         0, group: 'PT Punches' },
   { value: 'Membership – 1 Month',      price: 1_250_000, group: 'Membership' },
   { value: 'Membership – 3 Months',     price: 3_050_000, group: 'Membership' },
@@ -74,6 +73,7 @@ export const PRICE_CHANGES: PriceChange[] = [
       '10 Punches – Student': 1_100_000,
       '10 Punches – Kid':       880_000,
       '20 Punches – Adult':   2_750_000,
+      '10 PT Punches – Shingo PT': 3_500_000,
       'Membership – 1 Month':   1_300_000,
       'Membership – 3 Months':  3_150_000,
       'Membership – 6 Months':  5_820_000,
@@ -116,13 +116,13 @@ export const ADDONS: AddonDef[] = [
   { name: 'Chalk Bag Rental (1 person)',   price: 15_000, rental: true,  group: 'Climbing', tier: { of: 'Chalk Bag Rental', label: '1 person'  } },
   { name: 'Chalk Bag Rental (2 people)',   price: 20_000, rental: true,  group: 'Climbing', tier: { of: 'Chalk Bag Rental', label: '2 people'  } },
   { name: 'Chalk Bag Rental (3+ people)',  price: 25_000, rental: true,  group: 'Climbing', tier: { of: 'Chalk Bag Rental', label: '3+ people' } },
-  { name: 'Chalk Block',                   price: 65_000, rental: false, group: 'Climbing' },
+  { name: 'Chalk Block',                   price: 75_000, rental: false, group: 'Climbing' },
   { name: 'Socks',                         price: 10_000, rental: false, group: 'Climbing' },
   { name: 'Vitani Dasani',                 price:  8_000, rental: false, group: 'Food & Drinks', quantity: true },
   { name: 'Ionlife',                       price: 10_000, rental: false, group: 'Food & Drinks', quantity: true },
   { name: 'Oatmilk',                       price: 12_000, rental: false, group: 'Food & Drinks', quantity: true },
   { name: 'Pocari',                        price: 18_000, rental: false, group: 'Food & Drinks', quantity: true },
-  { name: 'Apple',                         price: 33_000, rental: false, group: 'Food & Drinks', quantity: true },
+  { name: 'Pocari 900ml',                         price: 28_000, rental: false, group: 'Food & Drinks', quantity: true },
 ];
 
 const CHECKIN_TYPE_BY_VALUE = new Map(CHECKIN_TYPES.map((t) => [t.value, t]));

@@ -25,10 +25,16 @@ export const ACCOUNTANT_MONTHLY = 1_000_000;
 export const SHINGO_PT_CHECKIN_TYPE = '10 PT Punches – Shingo PT';
 /**
  * What one Shingo PT punch card sells for. Counted per card sold rather than
- * summed from `amount`, which also carries card surcharges (3,090,000 with the
- * 3% card fee) that are not Shingo's to share. 0 = not set; the page flags it.
+ * summed from `amount`, which also carries card surcharges that are not
+ * Shingo's to share. The 2027 price is applied to finance periods from January.
  */
-export const SHINGO_PT_CARD_PRICE = 3_000_000;
+export const SHINGO_PT_CARD_PRICE_BEFORE_2027 = 3_000_000;
+export const SHINGO_PT_CARD_PRICE = 3_500_000;
+export function shingoPTCardPrice(date: string): number {
+  return date >= '2027-01-01'
+    ? SHINGO_PT_CARD_PRICE
+    : SHINGO_PT_CARD_PRICE_BEFORE_2027;
+}
 export const SHINGO_PT_SHARE_PCT = 45;
 
 export const SETTING_DAYS_PER_MONTH  = 4;
@@ -215,14 +221,15 @@ export function projectFixedCosts(input: ProjectionInput): Projection {
   lines.push({ group: 'Staff', label: 'Part-time accountant', detail: 'Monthly', amount: ACCOUNTANT_MONTHLY });
 
   const shingoCards = checkins.filter(c => c.checkin_type === SHINGO_PT_CHECKIN_TYPE).length;
+  const shingoCardPrice = shingoPTCardPrice(period.end);
   lines.push({
     group: 'Staff',
     label: 'Shingo — PT punch card share',
     person: 'Shingo',
-    detail: SHINGO_PT_CARD_PRICE > 0
-      ? `${shingoCards} card${shingoCards === 1 ? '' : 's'} × ${fmt(SHINGO_PT_CARD_PRICE)} × ${SHINGO_PT_SHARE_PCT}%`
+    detail: shingoCardPrice > 0
+      ? `${shingoCards} card${shingoCards === 1 ? '' : 's'} × ${fmt(shingoCardPrice)} × ${SHINGO_PT_SHARE_PCT}%`
       : `${shingoCards} card${shingoCards === 1 ? '' : 's'} sold — card price not set`,
-    amount: Math.round(shingoCards * SHINGO_PT_CARD_PRICE * SHINGO_PT_SHARE_PCT / 100),
+    amount: Math.round(shingoCards * shingoCardPrice * SHINGO_PT_SHARE_PCT / 100),
   });
   lines.push({
     group: 'Staff',
@@ -267,6 +274,6 @@ export function projectFixedCosts(input: ProjectionInput): Projection {
   return {
     period, lines, total_min, total_max,
     revenue, logged_expenses: logged, profit,
-    shingo_card_price_set: SHINGO_PT_CARD_PRICE > 0,
+    shingo_card_price_set: shingoPTCardPrice(period.end) > 0,
   };
 }

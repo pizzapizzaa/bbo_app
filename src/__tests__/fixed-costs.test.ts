@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   financePeriod, unionMinutes, projectFixedCosts,
-  SHINGO_PT_CHECKIN_TYPE, SHINGO_PT_CARD_PRICE,
+  SHINGO_PT_CHECKIN_TYPE, SHINGO_PT_CARD_PRICE_BEFORE_2027,
+  shingoPTCardPrice,
 } from '../lib/fixed-costs';
 import { isKnownCheckinType } from '../lib/pricing';
 
@@ -126,7 +127,7 @@ describe('projectFixedCosts', () => {
         { amount: 0, checkin_type: '10 PT Punches – Other PT' },
       ],
     });
-    expect(line(p, 'Shingo — PT punch card share').amount).toBe(Math.round(2 * SHINGO_PT_CARD_PRICE * 0.45));
+    expect(line(p, 'Shingo — PT punch card share').amount).toBe(Math.round(2 * SHINGO_PT_CARD_PRICE_BEFORE_2027 * 0.45));
   });
 
   it('takes 45% of 3,000,000 per card, ignoring card-fee surcharges', () => {
@@ -138,6 +139,19 @@ describe('projectFixedCosts', () => {
       ],
     });
     expect(line(p, 'Shingo — PT punch card share').amount).toBe(2_700_000);
+  });
+
+  it('uses 3,500,000 per Shingo card from January 2027', () => {
+    const jan2027 = financePeriod('2027-01')!;
+    expect(shingoPTCardPrice(jan2027.end)).toBe(3_500_000);
+    const p = projectFixedCosts({
+      ...base,
+      period: jan2027,
+      checkins: [
+        { amount: 3_500_000, checkin_type: SHINGO_PT_CHECKIN_TYPE },
+      ],
+    });
+    expect(line(p, 'Shingo — PT punch card share').amount).toBe(1_575_000);
   });
 
   it('gives Duyen Ha 5% of revenue minus logged expenses, never below zero', () => {
